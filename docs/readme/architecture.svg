@@ -1,0 +1,356 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 620" width="100%" height="auto" role="img" aria-labelledby="archTitle archDesc">
+  <title id="archTitle">Vardhman School Uniforms - Solutions Architecture</title>
+  <desc id="archDesc">Animated technical architecture diagram of the Next.js 16 storefront showing Server Components, Catalog Data, Client State and Foundation layers.</desc>
+  <defs>
+    <!-- Arrow Markers -->
+    <marker id="arrRed" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#B30000" />
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#B45309" />
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#15803D" />
+    </marker>
+
+    <!-- Glowing Packet Filter -->
+    <filter id="packetBlur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3" result="glow" />
+      <feMerge>
+        <feMergeNode in="glow" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <!-- Node Card Drop Shadow -->
+    <filter id="nodeShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#000000" flood-opacity="0.05" />
+    </filter>
+
+    <!-- Motion Paths for animateMotion -->
+    <path id="pathFlow1" d="M 165,190 L 225,190" fill="none" />
+    <path id="pathFlow2" d="M 440,190 L 515,190" fill="none" />
+    <path id="pathFlow3" d="M 225,340 L 165,340" fill="none" />
+    <path id="pathFlow4" d="M 705,340 L 765,340" fill="none" />
+    <path id="pathFlow5" d="M 870,265 L 870,280" fill="none" />
+    <path id="pathFlow6" d="M 975,340 C 1005,340 1005,205 975,205" fill="none" />
+  </defs>
+
+  <style>
+    /* System font stack only */
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+
+    /* Static Base Styles: Everything is 100% visible by default, NO fade-in entrance to ensure zero disappearances */
+    .node-card { fill: #FFFFFF; stroke: #E8E4DE; stroke-width: 1.2; filter: url(#nodeShadow); }
+    .zone-box { stroke-width: 1.2; stroke-dasharray: 6 5; }
+
+    /* Animated Dashed Connectors */
+    @keyframes flowDashes { to { stroke-dashoffset: -20; } }
+    .wire-red { stroke: #B30000; stroke-width: 2; stroke-dasharray: 6 4; fill: none; animation: flowDashes 1.2s linear infinite; }
+    .wire-amber { stroke: #B45309; stroke-width: 2; stroke-dasharray: 6 4; fill: none; animation: flowDashes 1.2s linear infinite; }
+    .wire-green { stroke: #15803D; stroke-width: 2; stroke-dasharray: 6 4; fill: none; animation: flowDashes 1.2s linear infinite; }
+
+    /* Subtle Border Pulse for Active Zones (continuous cycle) */
+    @keyframes pulseServer {
+      0%, 100% { stroke: #E8E4DE; }
+      20%, 40% { stroke: #B30000; }
+    }
+    @keyframes pulseData {
+      0%, 100% { stroke: #E8E4DE; }
+      35%, 55% { stroke: #B45309; }
+    }
+    @keyframes pulseClient {
+      0%, 100% { stroke: #E8E4DE; }
+      55%, 85% { stroke: #15803D; }
+    }
+    .card-pulse-server { animation: pulseServer 6s ease-in-out infinite; }
+    .card-pulse-data { animation: pulseData 6s ease-in-out infinite; }
+    .card-pulse-client { animation: pulseClient 6s ease-in-out infinite; }
+
+    /* Idle Glyph Breathing */
+    @keyframes glyphBreath {
+      0%, 100% { opacity: 0.95; }
+      50% { opacity: 1; }
+    }
+    .glyph-box { animation: glyphBreath 3s ease-in-out infinite; }
+
+    /* Reduced Motion: Freeze in pristine static state */
+    @media (prefers-reduced-motion: reduce) {
+      *, .wire-red, .wire-amber, .wire-green, .card-pulse-server, .card-pulse-data, .card-pulse-client, .glyph-box {
+        animation: none !important;
+        stroke-dashoffset: 0 !important;
+      }
+    }
+  </style>
+
+  <!-- Base Panel: Warm Paper (#FAF8F5) with subtle border (#E8E4DE) -->
+  <rect x="10" y="10" width="1000" height="600" rx="18" fill="#FAF8F5" stroke="#E8E4DE" stroke-width="1.5" />
+
+  <!-- Diagram Title Header -->
+  <g transform="translate(35, 40)">
+    <rect x="0" y="0" width="220" height="24" rx="12" fill="rgba(179,0,0,0.08)" stroke="rgba(179,0,0,0.25)" stroke-width="0.8" />
+    <circle cx="12" cy="12" r="3.5" fill="#B30000" />
+    <text x="24" y="15.5" font-size="11" font-weight="700" letter-spacing="0.8" fill="#B30000" class="sans">SOLUTIONS ARCHITECTURE</text>
+    <text x="0" y="44" font-size="19" font-weight="800" fill="#111111" class="sans">Vardhman School Uniforms • System Architecture Flow</text>
+    <text x="0" y="62" font-size="13" font-weight="500" fill="#6B6B6B" class="sans">Next.js 16 App Router (RSC) · React 19 useSyncExternalStore · Unidirectional Data Pipeline</text>
+  </g>
+
+  <!-- Top Divider -->
+  <line x1="35" y1="115" x2="985" y2="115" stroke="#E8E4DE" stroke-width="1" />
+
+  <!-- ============================================================
+       COLUMN 1: USER / BROWSER RUNTIME (x = 35 to 165)
+       ============================================================ -->
+  <!-- User / Client Device Node -->
+  <g>
+    <rect x="35" y="130" width="130" height="135" rx="12" class="node-card" />
+    <rect x="50" y="145" width="32" height="32" rx="8" fill="#FDECEC" class="glyph-box" />
+    <path d="M 60 153 L 72 153 M 60 160 L 72 160 M 60 167 L 68 167" stroke="#B30000" stroke-width="1.8" stroke-linecap="round" />
+    <text x="50" y="196" font-size="14.5" font-weight="700" fill="#111111" class="sans">Client Device</text>
+    <text x="50" y="214" font-size="13" font-weight="500" fill="#6B6B6B" class="sans">Mobile &amp; Web</text>
+    <text x="50" y="232" font-size="12" font-weight="600" fill="#B30000" class="sans">Browser Runtime</text>
+  </g>
+
+  <!-- DOM / Hydrated Browser View -->
+  <g>
+    <rect x="35" y="280" width="130" height="135" rx="12" class="node-card" />
+    <rect x="50" y="295" width="32" height="32" rx="8" fill="#E8F5EC" class="glyph-box" />
+    <circle cx="66" cy="311" r="7" fill="none" stroke="#15803D" stroke-width="1.8" />
+    <path d="M 66 307 L 66 311 L 69 313" stroke="#15803D" stroke-width="1.5" stroke-linecap="round" />
+    <text x="50" y="346" font-size="14.5" font-weight="700" fill="#111111" class="sans">Hydrated DOM</text>
+    <text x="50" y="364" font-size="13" font-weight="500" fill="#6B6B6B" class="sans">Interactive View</text>
+    <text x="50" y="382" font-size="12" font-weight="600" fill="#15803D" class="sans">Zero Flash State</text>
+  </g>
+
+  <!-- ============================================================
+       ZONE 1: SERVER-RENDERED LAYER (x = 210 to 455)
+       ============================================================ -->
+  <rect x="210" y="125" width="245" height="295" rx="14" class="zone-box" stroke="#B30000" fill="#FAF8F5" />
+  <rect x="225" y="113" width="165" height="22" rx="6" fill="#B30000" />
+  <text x="307" y="128" font-size="11.5" font-weight="700" fill="#FFFFFF" text-anchor="middle" class="sans">SERVER LAYER (app/)</text>
+
+  <!-- Node 1A: Layouts &amp; Pages -->
+  <g>
+    <rect x="225" y="140" width="215" height="118" rx="10" class="node-card card-pulse-server" />
+    <rect x="240" y="152" width="28" height="28" rx="6" fill="#FDECEC" class="glyph-box" />
+    <path d="M 247 164 L 261 164 M 247 169 L 257 169" stroke="#B30000" stroke-width="1.8" stroke-linecap="round" />
+    <text x="278" y="166" font-size="14" font-weight="700" fill="#111111" class="sans">Server Components</text>
+    <text x="278" y="182" font-size="12.5" font-weight="600" fill="#B30000" class="sans">RootLayout &amp; Pages</text>
+    <text x="240" y="210" font-size="12.5" font-weight="500" fill="#3D3D3D" class="sans">SSR pre-rendering &amp; metadata</text>
+    <text x="240" y="228" font-size="12" font-weight="400" fill="#6B6B6B" class="sans">Outputs pure HTML; zero client bundle</text>
+  </g>
+
+  <!-- Node 1B: Suspense Streaming -->
+  <g>
+    <rect x="225" y="275" width="215" height="120" rx="10" class="node-card card-pulse-server" />
+    <rect x="240" y="288" width="28" height="28" rx="6" fill="#F5F2ED" class="glyph-box" />
+    <path d="M 247 301 L 261 301 M 247 306 L 257 306 M 247 311 L 253 311" stroke="#111111" stroke-width="1.8" stroke-linecap="round" />
+    <text x="278" y="302" font-size="14" font-weight="700" fill="#111111" class="sans">Suspense Streaming</text>
+    <text x="278" y="318" font-size="12.5" font-weight="600" fill="#6B6B6B" class="sans">Async View Boundaries</text>
+    <text x="240" y="348" font-size="12.5" font-weight="500" fill="#3D3D3D" class="sans">Wraps Header &amp; BottomNav</text>
+    <text x="240" y="366" font-size="12" font-weight="400" fill="#6B6B6B" class="sans">Non-blocking progressive hydration</text>
+  </g>
+
+  <!-- ============================================================
+       ZONE 2: DATA &amp; SERVICES LAYER (x = 500 to 715)
+       ============================================================ -->
+  <rect x="500" y="125" width="220" height="295" rx="14" class="zone-box" stroke="#B45309" fill="#FAF8F5" />
+  <rect x="515" y="113" width="180" height="22" rx="6" fill="#B45309" />
+  <text x="605" y="128" font-size="11.5" font-weight="700" fill="#FFFFFF" text-anchor="middle" class="sans">DATA &amp; SERVICES LAYER</text>
+
+  <!-- Node 2A: Static Catalog Data -->
+  <g>
+    <rect x="515" y="140" width="190" height="118" rx="10" class="node-card card-pulse-data" />
+    <rect x="530" y="152" width="28" height="28" rx="6" fill="#FEF3C7" class="glyph-box" />
+    <ellipse cx="544" cy="164" rx="6" ry="2.5" fill="none" stroke="#B45309" stroke-width="1.5" />
+    <path d="M 538 164 v 5 c 0 1.5 2.5 2.5 6 2.5 s 6 -1 6 -2.5 v -5" fill="none" stroke="#B45309" stroke-width="1.5" />
+    <text x="568" y="166" font-size="14" font-weight="700" fill="#111111" class="sans">Catalog Data</text>
+    <text x="568" y="182" font-size="12.5" font-weight="600" fill="#B45309" class="sans">data/ modules</text>
+    <text x="530" y="210" font-size="12.5" font-weight="500" fill="#3D3D3D" class="sans">products, schools,</text>
+    <text x="530" y="228" font-size="12" font-weight="400" fill="#6B6B6B" class="sans">categories &amp; hero slides</text>
+  </g>
+
+  <!-- Node 2B: Service Facades -->
+  <g>
+    <rect x="515" y="275" width="190" height="120" rx="10" class="node-card card-pulse-data" />
+    <rect x="530" y="288" width="28" height="28" rx="6" fill="#FEF3C7" class="glyph-box" />
+    <path d="M 539 302 L 549 302 M 544 297 L 544 307" stroke="#B45309" stroke-width="1.8" stroke-linecap="round" />
+    <text x="568" y="302" font-size="14" font-weight="700" fill="#111111" class="sans">Service Facades</text>
+    <text x="568" y="318" font-size="12.5" font-weight="600" fill="#B45309" class="sans">services/ layer</text>
+    <text x="530" y="348" font-size="12.5" font-weight="500" fill="#3D3D3D" class="sans">productService &amp; school</text>
+    <text x="530" y="366" font-size="12" font-weight="400" fill="#6B6B6B" class="sans">apiClient abstraction facade</text>
+  </g>
+
+  <!-- ============================================================
+       ZONE 3: CLIENT STATE &amp; UI (x = 750 to 985)
+       ============================================================ -->
+  <rect x="750" y="125" width="235" height="295" rx="14" class="zone-box" stroke="#15803D" fill="#FAF8F5" />
+  <rect x="765" y="113" width="175" height="22" rx="6" fill="#15803D" />
+  <text x="852" y="128" font-size="11.5" font-weight="700" fill="#FFFFFF" text-anchor="middle" class="sans">CLIENT STATE &amp; UI</text>
+
+  <!-- Node 3A: Interactive UI Boundaries -->
+  <g>
+    <rect x="765" y="140" width="205" height="118" rx="10" class="node-card card-pulse-client" />
+    <rect x="780" y="152" width="28" height="28" rx="6" fill="#E8F5EC" class="glyph-box" />
+    <rect x="785" y="159" width="18" height="14" rx="2" fill="none" stroke="#15803D" stroke-width="1.6" />
+    <text x="818" y="166" font-size="14" font-weight="700" fill="#111111" class="sans">Client Boundaries</text>
+    <text x="818" y="182" font-size="12.5" font-weight="600" fill="#15803D" class="sans">components/ islands</text>
+    <text x="780" y="210" font-size="12.5" font-weight="500" fill="#3D3D3D" class="sans">HeroSlideshow, CategorySlider</text>
+    <text x="780" y="228" font-size="12" font-weight="400" fill="#6B6B6B" class="sans">ProductCard, BottomNav (44px)</text>
+  </g>
+
+  <!-- Node 3B: useSyncExternalStore Providers -->
+  <g>
+    <rect x="765" y="275" width="205" height="120" rx="10" class="node-card card-pulse-client" />
+    <rect x="780" y="288" width="28" height="28" rx="6" fill="#E8F5EC" class="glyph-box" />
+    <path d="M 794 297 C 789 297 787 301 787 303 C 787 308 794 311 794 311 C 794 311 801 308 801 303 C 801 301 799 297 794 297 Z" fill="none" stroke="#15803D" stroke-width="1.6" />
+    <text x="818" y="302" font-size="14" font-weight="700" fill="#111111" class="sans">Reactive Stores</text>
+    <text x="818" y="318" font-size="12.5" font-weight="600" fill="#15803D" class="sans">context/ providers</text>
+    <text x="780" y="348" font-size="12.5" font-weight="500" fill="#3D3D3D" class="sans">Cart, Wishlist &amp; Profile</text>
+    <text x="780" y="366" font-size="12" font-weight="400" fill="#6B6B6B" class="sans">Deterministic server snapshots</text>
+  </g>
+
+  <!-- ============================================================
+       NUMBERED CONNECTOR WIRES &amp; FLOW LABELS (Zero Collisions!)
+       ============================================================ -->
+  <!-- 1. Request: Client Device -> Server Layer -->
+  <line x1="165" y1="190" x2="225" y2="190" class="wire-red" marker-end="url(#arrRed)" />
+  <circle cx="195" cy="172" r="8.5" fill="#B30000" />
+  <text x="195" y="175.5" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle" class="sans">1</text>
+  <text x="195" y="160" font-size="11" font-weight="700" fill="#B30000" text-anchor="middle" class="sans">Req</text>
+
+  <!-- 2. Read: Server Layer -> Data Layer -->
+  <line x1="440" y1="190" x2="515" y2="190" class="wire-amber" marker-end="url(#arrAmber)" />
+  <circle cx="477" cy="172" r="8.5" fill="#B45309" />
+  <text x="477" y="175.5" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle" class="sans">2</text>
+  <text x="477" y="160" font-size="11" font-weight="700" fill="#B45309" text-anchor="middle" class="sans">Query</text>
+
+  <!-- 3. Return HTML: Server -> Hydrated DOM -->
+  <line x1="225" y1="340" x2="165" y2="340" class="wire-red" marker-end="url(#arrRed)" />
+  <circle cx="195" cy="322" r="8.5" fill="#B30000" />
+  <text x="195" y="325.5" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle" class="sans">3</text>
+  <text x="195" y="310" font-size="11" font-weight="700" fill="#B30000" text-anchor="middle" class="sans">HTML</text>
+
+  <!-- 4. Hydrate Store: Data Facades -> Reactive Stores -->
+  <line x1="705" y1="340" x2="765" y2="340" class="wire-green" marker-end="url(#arrGreen)" />
+  <circle cx="735" cy="322" r="8.5" fill="#15803D" />
+  <text x="735" y="325.5" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle" class="sans">4</text>
+  <text x="735" y="310" font-size="11" font-weight="700" fill="#15803D" text-anchor="middle" class="sans">Hydrate</text>
+
+  <!-- 5. User Interaction: UI Boundaries -> Reactive Stores -->
+  <line x1="870" y1="258" x2="870" y2="275" class="wire-green" marker-end="url(#arrGreen)" />
+  <circle cx="850" cy="267" r="8" fill="#15803D" />
+  <text x="850" y="270.5" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle" class="sans">5</text>
+  <text x="888" y="270" font-size="11" font-weight="700" fill="#15803D" class="sans">Action</text>
+
+  <!-- 6. Reactive State Sync Loop: Stores -> UI Boundaries -->
+  <path d="M 970 335 C 998 335 998 205 970 205" class="wire-green" marker-end="url(#arrGreen)" />
+  <circle cx="986" cy="270" r="8" fill="#15803D" />
+  <text x="986" y="273.5" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle" class="sans">6</text>
+  <text x="986" y="290" font-size="10.5" font-weight="700" fill="#15803D" text-anchor="middle" class="sans">Sync</text>
+
+  <!-- ============================================================
+       FOUNDATION LAYER: SHARED INFRASTRUCTURE (y = 445 to 555)
+       ============================================================ -->
+  <!-- Layer Container Box -->
+  <rect x="35" y="445" width="950" height="105" rx="14" fill="#FAF8F5" stroke="#E8E4DE" stroke-width="1.2" />
+  <rect x="50" y="434" width="195" height="22" rx="6" fill="#111111" />
+  <text x="147" y="449" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle" class="sans">SHARED FOUNDATION LAYER</text>
+
+  <!-- Foundation Tile 1: UI Primitives -->
+  <g transform="translate(50, 465)">
+    <rect width="215" height="72" rx="8" fill="#FFFFFF" stroke="#E8E4DE" stroke-width="1" />
+    <text x="14" y="20" font-size="13.5" font-weight="700" fill="#111111" class="sans">UI Primitives</text>
+    <text x="14" y="36" font-size="11.5" font-weight="600" fill="#B30000" class="sans">components/ui/</text>
+    <text x="14" y="52" font-size="11.5" font-weight="500" fill="#6B6B6B" class="sans">Badge, Chips, Tabs, Toast,</text>
+    <text x="14" y="65" font-size="11.5" font-weight="500" fill="#6B6B6B" class="sans">SearchBar &amp; Steppers</text>
+  </g>
+
+  <!-- Foundation Tile 2: Theme Tokens -->
+  <g transform="translate(280, 465)">
+    <rect width="225" height="72" rx="8" fill="#FFFFFF" stroke="#E8E4DE" stroke-width="1" />
+    <text x="14" y="20" font-size="13.5" font-weight="700" fill="#111111" class="sans">Theme System</text>
+    <text x="14" y="36" font-size="11.5" font-weight="600" fill="#B30000" class="sans">Tailwind v4 @theme</text>
+    <text x="14" y="52" font-size="11.5" font-weight="500" fill="#6B6B6B" class="sans">16 semantic color tokens,</text>
+    <text x="14" y="65" font-size="11.5" font-weight="500" fill="#6B6B6B" class="sans">Roboto + Inter typography</text>
+  </g>
+
+  <!-- Foundation Tile 3: Core Utilities -->
+  <g transform="translate(520, 465)">
+    <rect width="215" height="72" rx="8" fill="#FFFFFF" stroke="#E8E4DE" stroke-width="1" />
+    <text x="14" y="20" font-size="13.5" font-weight="700" fill="#111111" class="sans">Core Utilities</text>
+    <text x="14" y="36" font-size="11.5" font-weight="600" fill="#111111" class="sans">lib/ helpers</text>
+    <text x="14" y="52" font-size="11.5" font-weight="500" fill="#6B6B6B" class="sans">cn.js (merger), formatPrice (₹),</text>
+    <text x="14" y="65" font-size="11.5" font-weight="500" fill="#6B6B6B" class="sans">motion intervals (config.js)</text>
+  </g>
+
+  <!-- Foundation Tile 4: Static Media -->
+  <g transform="translate(750, 465)">
+    <rect width="220" height="72" rx="8" fill="#FFFFFF" stroke="#E8E4DE" stroke-width="1" />
+    <text x="14" y="20" font-size="13.5" font-weight="700" fill="#111111" class="sans">Static Assets</text>
+    <text x="14" y="36" font-size="11.5" font-weight="600" fill="#6B6B6B" class="sans">public/ directory</text>
+    <text x="14" y="52" font-size="11.5" font-weight="500" fill="#6B6B6B" class="sans">VSU crest logo, uniform catalog</text>
+    <text x="14" y="65" font-size="11.5" font-weight="500" fill="#6B6B6B" class="sans">garment images &amp; hero slides</text>
+  </g>
+
+  <!-- ============================================================
+       ANIMATED TRAVELING DATA PACKETS (animateMotion)
+       ============================================================ -->
+  <!-- Packet 1: Request -->
+  <circle r="4.5" fill="#B30000" filter="url(#packetBlur)">
+    <animateMotion dur="2.4s" repeatCount="indefinite">
+      <mpath href="#pathFlow1" />
+    </animateMotion>
+  </circle>
+
+  <!-- Packet 2: Catalog Query -->
+  <circle r="4.5" fill="#B45309" filter="url(#packetBlur)">
+    <animateMotion dur="2.4s" repeatCount="indefinite" begin="0.8s">
+      <mpath href="#pathFlow2" />
+    </animateMotion>
+  </circle>
+
+  <!-- Packet 3: HTML Streaming -->
+  <circle r="4.5" fill="#B30000" filter="url(#packetBlur)">
+    <animateMotion dur="2.4s" repeatCount="indefinite" begin="1.6s">
+      <mpath href="#pathFlow3" />
+    </animateMotion>
+  </circle>
+
+  <!-- Packet 4: Store Hydration -->
+  <circle r="4.5" fill="#15803D" filter="url(#packetBlur)">
+    <animateMotion dur="2.4s" repeatCount="indefinite" begin="1.2s">
+      <mpath href="#pathFlow4" />
+    </animateMotion>
+  </circle>
+
+  <!-- Packet 5: Client Action -->
+  <circle r="3.5" fill="#15803D" filter="url(#packetBlur)">
+    <animateMotion dur="2s" repeatCount="indefinite" begin="0.5s">
+      <mpath href="#pathFlow5" />
+    </animateMotion>
+  </circle>
+
+  <!-- Packet 6: Client Loop -->
+  <circle r="3.5" fill="#15803D" filter="url(#packetBlur)">
+    <animateMotion dur="3s" repeatCount="indefinite">
+      <mpath href="#pathFlow6" />
+    </animateMotion>
+  </circle>
+
+  <!-- ============================================================
+       DIAGRAM FOOTER / LEGEND (Crisp, perfectly spaced)
+       ============================================================ -->
+  <g transform="translate(35, 580)">
+    <circle cx="8" cy="8" r="4.5" fill="#B30000" />
+    <text x="20" y="12" font-size="12" font-weight="700" fill="#111111" class="sans">Server Render Path (Flow 1–3)</text>
+
+    <circle cx="230" cy="8" r="4.5" fill="#15803D" />
+    <text x="242" y="12" font-size="12" font-weight="700" fill="#111111" class="sans">Client State &amp; Sync (Flow 4–6)</text>
+
+    <rect x="475" y="2" width="12" height="12" rx="3" fill="#E8F5EC" stroke="#15803D" stroke-width="1" />
+    <text x="495" y="12" font-size="12" font-weight="700" fill="#15803D" class="sans">useSyncExternalStore (Flicker-Free)</text>
+
+    <text x="950" y="12" font-size="12" font-weight="600" fill="#6B6B6B" text-anchor="end" class="sans">Tailwind v4 Semantic Tokens · #FAF8F5 Paper</text>
+  </g>
+</svg>

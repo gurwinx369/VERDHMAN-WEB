@@ -1,0 +1,577 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #FAF8F5;
+  --color-surface: #FFFFFF;
+  --color-tile: #F5F2ED;
+  --color-line: #E8E4DE;
+  --color-line-strong: #D6D0C7;
+  --color-ink: #111111;
+  --color-body: #3D3D3D;
+  --color-muted: #6B6B6B;
+  --color-brand: #B30000;
+  --color-brand-dark: #8F0000;
+  --color-brand-tint: #FDECEC;
+  --color-brand-line: #F2C6C6;
+  --color-success: #15803D;
+  --color-success-tint: #E8F5EC;
+  --color-warning: #B45309;
+  --color-warning-tint: #FEF3C7;
+
+  --font-sans: var(--font-roboto), var(--font-inter), Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: var(--font-roboto), var(--font-inter), Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --radius-card: 12px;
+  --radius-btn: 6px;
+  --radius-pill: 9999px;
+
+  --shadow-soft: 0 1px 3px rgba(0,0,0,0.05), 0 1px 2px rgba(0,0,0,0.03);
+  --shadow-card: 0 4px 14px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.04);
+}
+
+/*
+  Hardening against dark-mode leaks:
+  Tailwind v4 custom variant maps dark to an explicit .dark class that is never rendered.
+*/
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  "only light" forces browsers and mobile OS to render light mode.
+  Prevents Chromium / Edge / iOS Safari auto-dark-mode from inverting warm tints.
+*/
+:root {
+  color-scheme: only light;
+  --background: #FAF8F5;
+  --foreground: #111111;
+
+  /* Motion tokens (Proposed) */
+  --motion-fast: 150ms;
+  --motion-base: 250ms;
+  --motion-slow: 450ms;
+  --motion-ease: cubic-bezier(.22, 1, .36, 1);
+  --ease-reveal: cubic-bezier(.16, 1, .3, 1);
+}
+
+html {
+  color-scheme: only light !important;
+  background-color: var(--color-paper) !important;
+}
+
+body {
+  color-scheme: only light;
+  background-color: var(--color-paper) !important;
+  color: var(--color-ink);
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*:focus-visible {
+  outline: 2px solid #B30000;
+  outline-offset: 3px;
+}
+
+/* Progressive enhancement for multi-page navigation */
+@view-transition {
+  navigation: auto;
+}
+
+/* Phase 1 (P0): CSS-only motion primitives */
+/* Masked editorial line-rise (transform-only so LCP headline is always opacity: 1) */
+@keyframes vsu-line-rise {
+  from {
+    transform: translateY(105%) rotate(1.5deg);
+  }
+  to {
+    transform: translateY(0) rotate(0);
+  }
+}
+
+.vsu-line-rise {
+  transform-origin: left bottom;
+  animation: vsu-line-rise 0.72s var(--ease-reveal) both;
+}
+
+@keyframes vsu-hero-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vsu-hero-enter {
+  animation: vsu-hero-enter 0.45s var(--ease-reveal) both;
+}
+
+@keyframes vsu-hero-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.vsu-hero-fade-in {
+  animation: vsu-hero-fade-in 800ms ease-in-out both;
+}
+
+@keyframes vsu-hero-zoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.05);
+  }
+}
+
+.vsu-hero-zoom {
+  transform-origin: center center;
+  animation: vsu-hero-zoom 3800ms linear both;
+}
+
+@keyframes vsu-hero-eyebrow-refresh {
+  from {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vsu-hero-eyebrow-refresh {
+  display: inline-block;
+  animation: vsu-hero-eyebrow-refresh 0.35s var(--ease-reveal) both;
+}
+
+/* Progressive-enhancement scroll reveal (always visible without view() timeline support) */
+.vsu-rv {
+  opacity: 1;
+}
+
+@supports (animation-timeline: view()) {
+  @keyframes vsu-rv-in {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+      filter: blur(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0);
+    }
+  }
+
+  .vsu-rv {
+    animation: vsu-rv-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 24%;
+  }
+
+  /* Footer is last element on page: finish reveal cleanly before bottom scroll limit */
+  .vsu-rv-footer {
+    animation-range: entry 0% entry 65%;
+  }
+}
+
+.motion-btn {
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+.motion-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.motion-card-media {
+  overflow: hidden;
+}
+.motion-card-media img {
+  transition: transform var(--motion-slow) var(--motion-ease);
+}
+
+.motion-arrow-ur svg,
+.motion-arrow-r svg {
+  transition: transform var(--motion-base) var(--motion-ease);
+}
+
+.motion-search-input {
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .motion-card {
+    transition:
+      transform var(--motion-base) var(--motion-ease),
+      box-shadow var(--motion-base) var(--motion-ease),
+      border-color var(--motion-base) var(--motion-ease);
+  }
+  .motion-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 28px rgb(17 17 17 / 0.08);
+  }
+  .motion-card:hover .motion-card-media img {
+    transform: scale(1.04);
+  }
+
+  .motion-arrow-ur:hover svg {
+    transform: translate(2px, -2px);
+  }
+  .motion-card:hover .motion-arrow-r svg,
+  .motion-arrow-r:hover svg {
+    transform: translateX(3px);
+  }
+
+  .school-card-btn:hover {
+    background-color: #111111;
+    color: #FFFFFF;
+    border-color: #111111;
+  }
+}
+
+@keyframes step-pulse {
+  from {
+    box-shadow: 0 0 0 0 rgb(179 0 0 / 0.35);
+  }
+  to {
+    box-shadow: 0 0 0 8px rgb(179 0 0 / 0);
+  }
+}
+
+.step-current-pulse {
+  animation: step-pulse 1.5s ease-out 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vsu-line-rise,
+  .vsu-hero-enter,
+  .vsu-hero-eyebrow-refresh,
+  .vsu-hero-fade-in,
+  .vsu-hero-zoom,
+  .vsu-rv,
+  .vsu-rv-footer {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  .motion-btn,
+  .motion-card,
+  .motion-card-media img,
+  .motion-arrow-ur svg,
+  .motion-arrow-r svg,
+  .motion-search-input,
+  .school-card-btn {
+    transition: none !important;
+  }
+  .step-current-pulse {
+    animation: none !important;
+  }
+  .motion-card:hover,
+  .motion-card:hover .motion-card-media img,
+  .motion-btn:active,
+  .motion-arrow-ur:hover svg,
+  .motion-card:hover .motion-arrow-r svg,
+  .motion-arrow-r:hover svg {
+    transform: none !important;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+  .motion-toast {
+    animation: none !important;
+  }
+}
+
+/* Scoped horizontal reviews marquee (avoids Turbopack *.css rule breaking CSS Modules) */
+.vsu-reviews-marquee {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.vsu-reviews-marquee::before,
+.vsu-reviews-marquee::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 48px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.vsu-reviews-marquee::before {
+  left: 0;
+  background: linear-gradient(to right, var(--color-paper, #FAF8F5), transparent);
+}
+
+.vsu-reviews-marquee::after {
+  right: 0;
+  background: linear-gradient(to left, var(--color-paper, #FAF8F5), transparent);
+}
+
+@media (max-width: 639px) {
+  .vsu-reviews-marquee::before,
+  .vsu-reviews-marquee::after {
+    width: 24px;
+  }
+}
+
+.vsu-reviews-track {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  width: max-content;
+  will-change: transform;
+  animation: vsu-reviews-scroll var(--vsu-reviews-duration, 48s) linear infinite;
+}
+
+.vsu-reviews-marquee:hover .vsu-reviews-track,
+.vsu-reviews-marquee-paused .vsu-reviews-track {
+  animation-play-state: paused;
+}
+
+.vsu-reviews-group {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 16px;
+  padding-right: 16px;
+  flex-shrink: 0;
+}
+
+.vsu-reviews-card {
+  flex: 0 0 340px;
+  width: 340px;
+}
+
+@media (max-width: 639px) {
+  .vsu-reviews-card {
+    flex: 0 0 280px;
+    width: 280px;
+  }
+}
+
+@keyframes vsu-reviews-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vsu-reviews-marquee {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .vsu-reviews-marquee::-webkit-scrollbar {
+    display: none;
+  }
+  .vsu-reviews-marquee::before,
+  .vsu-reviews-marquee::after {
+    display: none;
+  }
+  .vsu-reviews-track {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto;
+  }
+  .vsu-reviews-duplicate {
+    display: none !important;
+  }
+}
+
+/* Footer wordmark: gold sweep handled via shared WAAPI cycle in Footer.js */
+.vsu-wm-letter {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.vsu-wm-gold-sweep {
+  transform: translate3d(-135px, 0, 0);
+  will-change: transform;
+}
+
+/* Navbar BrandLogo "Vardhman" per-letter golden sweep (unique prefix to avoid conflict with footer) */
+.vsu-nav-wm-gold-char {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(
+    112deg,
+    transparent 34%,
+    rgba(255, 200, 61, 0.92) 44%,
+    #FFF1B8 50%,
+    rgba(255, 200, 61, 0.92) 56%,
+    transparent 66%
+  );
+  background-repeat: no-repeat;
+  background-size: 300% 100%;
+  background-position: 115% 0%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  will-change: background-position;
+}
+
+.vsu-footer-card {
+  transform-origin: center center;
+  touch-action: manipulation;
+  will-change: transform;
+}
+
+/* Order tracking: shared golden sweep inside completed 4px red segments (horizontal & vertical) */
+.vsu-stepper-segment-beam,
+.vsu-stepper-segment-beam-vertical {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.vsu-stepper-segment-beam {
+  bottom: 0;
+  width: 40%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #FFC83D,
+    #FFF1B8,
+    #FFC83D,
+    transparent
+  );
+  transform: translate3d(-100%, 0, 0);
+}
+
+.vsu-stepper-segment-beam-vertical {
+  right: 0;
+  height: 40%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    #FFC83D,
+    #FFF1B8,
+    #FFC83D,
+    transparent
+  );
+  transform: translate3d(0, -100%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vsu-wm-gold-sweep,
+  .vsu-nav-wm-overlay {
+    display: none !important;
+  }
+  .vsu-footer-card {
+    transform: none !important;
+  }
+  .vsu-stepper-segment-beam,
+  .vsu-stepper-segment-beam-vertical {
+    display: none !important;
+  }
+}
+
+/* Hide scrollbar for horizontal scrollers */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Snap helpers */
+.snap-x {
+  scroll-snap-type: x mandatory;
+}
+.snap-start {
+  scroll-snap-align: start;
+}
+.snap-center {
+  scroll-snap-align: center;
+}
+
+/* Fade in up for toast */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Numerals: tabular & lining digits (₹1,650, VU-24617) */
+.font-tabular,
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+  -moz-font-feature-settings: "tnum" 1, "lnum" 1;
+  -webkit-font-feature-settings: "tnum" 1, "lnum" 1;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* Typography Scale (Flipkart-style: Roboto 400/500/700, no serif) */
+.type-h1 {
+  font-family: var(--font-sans);
+  font-size: clamp(1.75rem, 4vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.type-h2 {
+  font-family: var(--font-sans);
+  font-size: clamp(1.25rem, 2.5vw, 1.625rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.type-h3 {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.type-body {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+}
+
+.type-eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.625rem;
+  font-weight: 500;
+  line-height: 0.875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.type-price {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+}
