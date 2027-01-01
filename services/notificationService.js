@@ -3,24 +3,30 @@
  * Ready to swap with real backend endpoints later.
  */
 
-import { createSuccessResponse, createErrorResponse } from "./apiClient";
+import { isMockMode, createSuccessResponse, createErrorResponse } from "./apiClient";
 import { SAMPLE_NOTIFICATIONS } from "@/data/notifications";
 
 // Bumped to v2 so cached notifications pick up /orders/[orderId] links & updated phone
 const STORAGE_KEY = "vardhman-notifications-v2";
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function getDefaultNotifications() {
+  return isMockMode() ? SAMPLE_NOTIFICATIONS : [];
+}
+
 function readStoredNotifications() {
-  if (typeof window === "undefined") return SAMPLE_NOTIFICATIONS;
+  const fallback = getDefaultNotifications();
+  if (!isMockMode()) return [];
+  if (typeof window === "undefined") return fallback;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-    return SAMPLE_NOTIFICATIONS;
+    return fallback;
   } catch {
-    return SAMPLE_NOTIFICATIONS;
+    return fallback;
   }
 }
 

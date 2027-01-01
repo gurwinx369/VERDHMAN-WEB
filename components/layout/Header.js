@@ -44,11 +44,11 @@ const NAV_LINKS = [
 ];
 
 const DRAWER_LINKS = [
-  { href: "#", label: "Help Centre" },
-  { href: "#", label: "Contact Us" },
-  { href: "#", label: "Store Locator" },
-  { href: "#", label: "Exchange Policy" },
-  { href: "#", label: "Log Out" },
+  { href: "/faq", label: "Help Centre" },
+  { href: "/contact", label: "Contact Us" },
+  { href: "/contact", label: "Store Locator" },
+  { href: "/faq", label: "Exchange Policy" },
+  { href: "#logout", label: "Log Out" },
 ];
 
 const PILL_TRANSITION =

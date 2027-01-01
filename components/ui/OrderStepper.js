@@ -1,137 +1,148 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Check } from "lucide-react";
-import { startOrderTrackSweep, attachSweepVisibility } from "@/lib/orderSweep";
+import { Check, Circle } from "lucide-react";
+import {
+  startOrderTrackSweep,
+  attachSweepVisibility,
+  VERTICAL_BEAM_STYLE,
+} from "@/lib/orderSweep";
 import { cn } from "@/lib/cn";
+
+const DEFAULT_STEPS = [
+  "Placed",
+  "Accepted",
+  "Packed",
+  "Shipped",
+  "Out for Delivery",
+  "Delivered",
+];
 
 export default function OrderStepper({
   current = 1,
-  steps = ["Placed", "Packed", "Shipped", "Delivered"],
+  steps = DEFAULT_STEPS,
   cancelled = false,
+  status,
 }) {
   const rootRef = useRef(null);
   const beamRefs = useRef([]);
 
+  const normalizedStatus = String(status || "").toLowerCase();
   const isCancelled =
     cancelled ||
+    normalizedStatus === "cancelled" ||
+    normalizedStatus === "rejected" ||
     current <= 0 ||
     steps.some((s) => typeof s === "string" && s.toLowerCase() === "cancelled");
+
+  // Prefer status string when provided so badge & tracker can never drift out of sync
+  const statusIdx = normalizedStatus
+    ? steps.findIndex(
+        (s) =>
+          typeof s === "string" &&
+          s.toLowerCase().replace(/\s+/g, "-") === normalizedStatus
+      )
+    : -1;
+  const activeStep = statusIdx >= 0 ? statusIdx + 1 : current;
 
   const totalSegments = Math.max(0, steps.length - 1);
   const completedSegments = isCancelled
     ? 0
-    : Math.max(0, Math.min(totalSegments, current - 1));
+    : Math.max(0, Math.min(totalSegments, activeStep - 1));
 
-  // Dynamically sequence each completed segment one after another using shared golden sweep
   useEffect(() => {
-    if (completedSegments <= 0) return;
-    const elements = beamRefs.current.slice(0, completedSegments);
-    const animations = startOrderTrackSweep(elements, { direction: "horizontal" });
+    if (isCancelled || completedSegments <= 0) return;
+    const elements = beamRefs.current.slice(0, completedSegments).filter(Boolean);
+    const animations = startOrderTrackSweep(elements, { direction: "vertical" });
     const detachVisibility = attachSweepVisibility(animations, rootRef.current);
 
     return () => {
       detachVisibility();
       animations.forEach((anim) => anim.cancel());
     };
-  }, [completedSegments]);
+  }, [isCancelled, completedSegments]);
+
+  if (isCancelled) {
+    return null;
+  }
 
   return (
-    <div ref={rootRef} className="w-full py-1">
-      <div className="relative flex items-center justify-between">
-        {/* Segmented horizontal track (4px tall, circles stay on top at z-10) */}
-        <div
-          className="absolute left-3 right-3 top-1/2 -translate-y-1/2 h-[4px] flex z-0"
-          aria-hidden="true"
-        >
-          {Array.from({ length: totalSegments }).map((_, segIdx) => {
-            const isCompletedSegment = segIdx < completedSegments;
-            return (
-              <div
-                key={segIdx}
-                className={cn(
-                  "relative flex-1 h-full overflow-hidden",
-                  isCompletedSegment ? "bg-brand" : "bg-line"
-                )}
-              >
-                {isCompletedSegment && (
-                  <span
-                    ref={(el) => {
-                      beamRefs.current[segIdx] = el;
-                    }}
-                    className="vsu-stepper-segment-beam"
-                  />
-                )}
-              </div>
-            );
-          })}
-        </div>
+    <ol
+      ref={rootRef}
+      className="w-full py-1 space-y-0"
+      aria-label="Order tracking timeline"
+    >
+      {steps.map((step, idx) => {
+        const stepNum = idx + 1;
+        const isCompleted = stepNum < activeStep;
+        const isCurrent = stepNum === activeStep;
+        const isLast = idx === steps.length - 1;
 
-        {/* Step dots */}
-        {steps.map((step, idx) => {
-          const stepNum = idx + 1;
-          const isCompleted = stepNum < current;
-          const isCurrent = stepNum === current;
-
-          return (
-            <div key={step} className="relative z-10 flex flex-col items-center">
+        return (
+          <li key={step} className="flex gap-3 min-w-0">
+            <div className="flex flex-col items-center shrink-0">
               <div
                 className={cn(
-                  "w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border-2 transition-colors",
+                  "w-5 h-5 rounded-full flex items-center justify-center border-2 transition-colors mt-0.5",
                   isCompleted
                     ? "bg-brand border-brand text-white"
                     : isCurrent
-                    ? "bg-surface border-brand text-brand ring-4 ring-brand-tint step-current-pulse"
-                    : "bg-surface border-line-strong text-muted"
+                      ? "bg-surface border-brand text-brand ring-4 ring-brand-tint step-current-pulse"
+                      : "bg-surface border-line-strong text-muted"
                 )}
               >
                 {isCompleted ? (
-                  <Check size={12} strokeWidth={3} />
+                  <Check size={11} strokeWidth={3} aria-hidden="true" />
+                ) : isCurrent ? (
+                  <span className="w-2 h-2 rounded-full bg-brand" />
                 ) : (
-                  <span
-                    className={cn(
-                      "w-2 h-2 rounded-full",
-                      isCurrent ? "bg-brand" : "bg-line-strong"
-                    )}
-                  />
+                  <Circle size={8} strokeWidth={2} aria-hidden="true" />
                 )}
               </div>
-            </div>
-          );
-        })}
-      </div>
 
-      {/* Aligned labels row: strictly aligned within container bounds */}
-      <div className="flex items-center justify-between mt-2 pt-0.5 text-[10px] font-bold tracking-wider uppercase">
-        {steps.map((step, idx) => {
-          const stepNum = idx + 1;
-          const isCompleted = stepNum < current;
-          const isCurrent = stepNum === current;
-          const isFirst = idx === 0;
-          const isLast = idx === steps.length - 1;
-
-          return (
-            <div
-              key={step}
-              className={cn(
-                "flex-1",
-                isFirst
-                  ? "text-left"
-                  : isLast
-                  ? "text-right"
-                  : "text-center",
-                isCurrent
-                  ? "text-brand"
-                  : isCompleted
-                  ? "text-ink"
-                  : "text-muted"
+              {!isLast && (
+                <div
+                  className={cn(
+                    "relative w-[3px] flex-1 min-h-[20px] overflow-hidden",
+                    isCompleted ? "bg-brand" : "bg-line"
+                  )}
+                  aria-hidden="true"
+                >
+                  {isCompleted && (
+                    <span
+                      ref={(el) => {
+                        beamRefs.current[idx] = el;
+                      }}
+                      style={VERTICAL_BEAM_STYLE}
+                      className="vsu-stepper-segment-beam-vertical"
+                    />
+                  )}
+                </div>
               )}
-            >
-              <span>{step}</span>
             </div>
-          );
-        })}
-      </div>
-    </div>
+
+            <div className={cn("flex-1 min-w-0 flex flex-wrap items-center gap-2", isLast ? "pb-0.5" : "pb-3.5")}>
+              <span
+                className={cn(
+                  "text-xs leading-snug",
+                  isCurrent
+                    ? "font-bold text-brand"
+                    : isCompleted
+                      ? "font-semibold text-ink"
+                      : "font-medium text-muted"
+                )}
+              >
+                {step}
+              </span>
+              {isCurrent && (
+                <span className="px-1.5 py-0.5 rounded-pill bg-brand-tint text-brand border border-brand-line text-[9px] font-bold uppercase tracking-wider leading-none">
+                  Current
+                </span>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

@@ -38,34 +38,43 @@ export function ProfileProvider({ children }) {
 
   useEffect(() => {
     if (!isHydrated) return;
+    let active = true;
 
     if (mock) {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed?.name) {
-            setProfile({
-              ...defaultUser,
-              ...parsed,
-              initial: parsed.name.trim().charAt(0).toUpperCase(),
-            });
-            return;
+      Promise.resolve().then(() => {
+        if (!active) return;
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.name) {
+              setProfile({
+                ...defaultUser,
+                ...parsed,
+                initial: parsed.name.trim().charAt(0).toUpperCase(),
+              });
+              return;
+            }
           }
+        } catch {
+          // Fallback below
         }
-      } catch {
-        // Fallback below
-      }
-      setProfile(defaultUser);
-      return;
+        setProfile(defaultUser);
+      });
+      return () => {
+        active = false;
+      };
     }
 
     if (!isSignedIn) {
-      setProfile(EMPTY_LIVE_PROFILE);
-      return;
+      Promise.resolve().then(() => {
+        if (active) setProfile(EMPTY_LIVE_PROFILE);
+      });
+      return () => {
+        active = false;
+      };
     }
 
-    let active = true;
     userService.getUserProfile().then((res) => {
       if (!active) return;
       if (res.success && res.data) {

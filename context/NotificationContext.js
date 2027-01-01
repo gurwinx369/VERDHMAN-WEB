@@ -8,13 +8,19 @@ import {
   useSyncExternalStore,
 } from "react";
 import { SAMPLE_NOTIFICATIONS } from "@/data/notifications";
+import { isMockMode } from "@/services/apiClient";
 
 const NotificationContext = createContext(null);
 
 // Bumped to v2 so cached notifications pick up /orders/[orderId] links & updated phone
 const STORAGE_KEY = "vardhman-notifications-v2";
 const NOTIF_EVENT = "vardhman-notifications-update";
-const DEFAULT_JSON = JSON.stringify(SAMPLE_NOTIFICATIONS);
+const EMPTY_JSON = "[]";
+const MOCK_DEFAULT_JSON = JSON.stringify(SAMPLE_NOTIFICATIONS);
+
+function getDefaultJson() {
+  return isMockMode() ? MOCK_DEFAULT_JSON : EMPTY_JSON;
+}
 
 function subscribe(callback) {
   if (typeof window === "undefined") return () => {};
@@ -27,30 +33,34 @@ function subscribe(callback) {
 }
 
 function getSnapshot() {
-  if (typeof window === "undefined") return DEFAULT_JSON;
+  const defaultJson = getDefaultJson();
+  if (!isMockMode()) return EMPTY_JSON;
+  if (typeof window === "undefined") return defaultJson;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw !== null ? raw : DEFAULT_JSON;
+    return raw !== null ? raw : defaultJson;
   } catch {
-    return DEFAULT_JSON;
+    return defaultJson;
   }
 }
 
 function getServerSnapshot() {
-  return DEFAULT_JSON;
+  return getDefaultJson();
 }
 
 export function NotificationProvider({ children }) {
+  const mock = isMockMode();
   const raw = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   const notifications = useMemo(() => {
+    if (!mock) return [];
     try {
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed : SAMPLE_NOTIFICATIONS;
     } catch {
       return SAMPLE_NOTIFICATIONS;
     }
-  }, [raw]);
+  }, [raw, mock]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read).length,

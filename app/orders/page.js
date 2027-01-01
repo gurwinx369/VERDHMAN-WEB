@@ -49,8 +49,20 @@ export default function OrdersPage() {
 
   useEffect(() => {
     if (!isHydrated || !isSignedIn) return;
-    loadOrders();
-  }, [isHydrated, isSignedIn, loadOrders]);
+    let active = true;
+    orderService.getOrders({ limit: 50 }).then((res) => {
+      if (!active) return;
+      if (res.success && Array.isArray(res.data)) {
+        setOrders(res.data);
+      } else {
+        setError(res.error?.message || "Could not load orders.");
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isHydrated, isSignedIn]);
 
   const dynamicOrderTabs = useMemo(() => {
     const ongoingCount = orders.filter((o) => ONGOING_STATUSES.has(o.status)).length;
@@ -237,6 +249,8 @@ export default function OrdersPage() {
                           <OrderStepper
                             current={order.tracking.current}
                             steps={order.tracking.steps}
+                            status={order.status}
+                            cancelled={isClosed}
                           />
                         </div>
                       )}

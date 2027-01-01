@@ -47,8 +47,14 @@ export default function CheckoutPage() {
   const idempotencyKey = useMemo(() => createIdempotencyKey("web-ord"), []);
 
   useEffect(() => {
-    const saved = addressService.getSelectedAddressData();
-    if (saved) setSelectedAddress(saved);
+    let active = true;
+    Promise.resolve().then(() => {
+      const saved = addressService.getSelectedAddressData();
+      if (active && saved) setSelectedAddress(saved);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {

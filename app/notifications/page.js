@@ -26,6 +26,7 @@ import MockSignInCard from "@/components/auth/MockSignInCard";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationContext";
 import { notificationService } from "@/services/notificationService";
+import { isMockMode } from "@/services/apiClient";
 import { cn } from "@/lib/cn";
 
 const NOTIFICATION_TABS = [
@@ -284,7 +285,8 @@ export default function NotificationsPage() {
               Notifications
             </h1>
             <p className="text-xs sm:text-sm text-muted mt-0.5">
-              Signed in as {authUser?.name || "Customer"} (mock session)
+              Signed in as {authUser?.name || "Customer"}
+              {isMockMode() ? " (mock session)" : ""}
             </p>
           </div>
 

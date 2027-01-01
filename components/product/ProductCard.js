@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Heart, ShoppingCart } from "lucide-react";
+import { Heart, ShoppingCart, School } from "lucide-react";
 import ProductImage from "@/components/ui/ProductImage";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, calculateSavings } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
 export default function ProductCard({
@@ -21,30 +21,38 @@ export default function ProductCard({
 
   if (!product) return null;
 
+  const classLabel = product.classRange?.trim() || null;
   const activeBadge =
-    badge || (product.inSet ? "IN SET" : product.schoolBadges?.[0] || null);
+    badge || (product.inSet ? "IN SET" : showClassRange ? classLabel : null);
   const wishlisted = isWishlisted(product.id);
+
+  const rawSchool = (product.schoolName || product.schoolTag || "").trim();
+  const isUniversal =
+    !rawSchool ||
+    rawSchool.toLowerCase() === "universal" ||
+    rawSchool.toLowerCase() === "universal standard";
+  const schoolDisplay = isUniversal ? "For all schools" : rawSchool;
+
+  const { savings, hasDiscount } = calculateSavings(product.price, product.mrp);
 
   const isBlackBadge =
     badgeColor === "ink" ||
-    activeBadge?.includes("MARY") ||
-    activeBadge?.includes("DAV") ||
-    activeBadge?.includes("UNIVERSAL") ||
     activeBadge === "IN SET";
 
   return (
     <div className="group motion-card relative bg-surface border border-line rounded-card overflow-hidden flex flex-col justify-between p-2.5 sm:p-3 hover:border-line-strong">
       {/* Top Image area: bg-tile with a border-line border so white shirts stay visible */}
       <div className="motion-card-media relative w-full aspect-square bg-tile rounded-[10px] overflow-hidden flex items-center justify-center mb-2.5 border border-line">
-        {/* Top-left Badge */}
+        {/* Top-left Badge (class range) */}
         {activeBadge && (
           <span
             className={cn(
-              "absolute top-2 left-2 z-10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-[4px] shadow-xs",
+              "absolute top-2 left-2 z-10 max-w-[calc(100%-3rem)] truncate px-2 py-0.5 text-[9px] sm:text-[10px] font-bold tracking-wide rounded-[4px] shadow-xs",
               isBlackBadge
-                ? "bg-ink text-white"
+                ? "bg-ink text-white uppercase"
                 : "bg-brand text-white"
             )}
+            title={activeBadge}
           >
             {activeBadge}
           </span>
@@ -94,18 +102,20 @@ export default function ProductCard({
           {/* Title */}
           <Link
             href={`/product/${product.id}`}
-            className="block font-medium text-xs sm:text-sm text-ink line-clamp-1 hover:text-brand transition duration-150 leading-snug"
+            className="block font-semibold text-xs sm:text-sm text-ink line-clamp-2 hover:text-brand transition duration-150 leading-snug"
             title={product.name}
           >
             {product.name}
           </Link>
 
-          {/* Class range */}
-          {showClassRange && (
-            <p className="text-[11px] text-muted mt-0.5">
-              {product.classRange || "Class I to X"}
-            </p>
-          )}
+          {/* School name */}
+          <p
+            className="flex items-center gap-1 text-[11px] text-muted mt-1 min-w-0"
+            title={schoolDisplay}
+          >
+            <School size={12} strokeWidth={1.8} className="shrink-0 text-brand" aria-hidden="true" />
+            <span className="truncate">{schoolDisplay}</span>
+          </p>
 
           {/* Rating (shown only when backend supplies a real rating) */}
           {product.rating != null && (
@@ -116,15 +126,20 @@ export default function ProductCard({
             </div>
           )}
 
-          {/* Price & MRP */}
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-sm sm:text-base font-bold text-ink font-tabular">
+          {/* Price, MRP & Save ₹X */}
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 mt-1.5">
+            <span className="text-base sm:text-lg font-bold text-ink font-tabular leading-tight">
               {formatPrice(product.price)}
             </span>
-            {product.mrp && product.mrp > product.price && (
-              <span className="text-[11px] text-muted line-through font-tabular">
-                {formatPrice(product.mrp)}
-              </span>
+            {hasDiscount && (
+              <>
+                <span className="text-[11px] text-muted line-through font-tabular">
+                  {formatPrice(product.mrp)}
+                </span>
+                <span className="text-[10px] sm:text-[11px] font-bold text-success font-tabular whitespace-nowrap">
+                  Save {formatPrice(savings)}
+                </span>
+              </>
             )}
           </div>
         </div>

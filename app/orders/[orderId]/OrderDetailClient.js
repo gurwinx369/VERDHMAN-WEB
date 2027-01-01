@@ -80,9 +80,21 @@ export default function OrderDetailClient({ orderId }) {
   }, [orderId]);
 
   useEffect(() => {
-    if (!isHydrated || !isSignedIn) return;
-    fetchOrder();
-  }, [isHydrated, isSignedIn, fetchOrder]);
+    if (!isHydrated || !isSignedIn || !orderId) return;
+    let active = true;
+    orderService.getOrderById(orderId).then((res) => {
+      if (!active) return;
+      if (res.success && res.data) {
+        setOrder(res.data);
+      } else {
+        setError(res.error?.message || "Order not found.");
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isHydrated, isSignedIn, orderId]);
 
   // Live SSE updates (Admin Accept / Reject / Packed / Shipped reflects live!)
   useEffect(() => {

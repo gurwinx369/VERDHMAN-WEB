@@ -5,337 +5,379 @@ import { usePathname } from "next/navigation";
 import {
   useState,
   useEffect,
-  useLayoutEffect,
   useRef,
   useCallback,
-  useMemo,
+  useSyncExternalStore,
 } from "react";
-import { useReducedMotion } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import {
   Home,
   ShoppingBag,
+  ShoppingCart,
   GraduationCap,
   User,
-  Menu,
+  ClipboardList,
+  HelpCircle,
+  PhoneCall,
+  MapPin,
+  RotateCcw,
+  LogOut,
+  LogIn,
 } from "lucide-react";
+import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/cn";
 
-const NAV_ITEMS = [
-  { href: "/", label: "Home", Icon: Home, activeWidth: 88 },
-  { href: "/shop", label: "Shop", Icon: ShoppingBag, activeWidth: 86 },
-  { href: "/schools", label: "Schools", Icon: GraduationCap, activeWidth: 100 },
-  { href: "/account", label: "Account", Icon: User, activeWidth: 100 },
-  { href: "#menu", label: "Menu", Icon: Menu, activeWidth: 88 },
+const PILL_ITEMS = [
+  { href: "/", label: "Home", Icon: Home },
+  { href: "/shop", label: "Shop", Icon: ShoppingBag },
+  { href: "/cart", label: "Cart", Icon: ShoppingCart, isCart: true },
+  { href: "/schools", label: "Schools", Icon: GraduationCap },
+  { href: "/account", label: "Profile", Icon: User },
 ];
 
-const INACTIVE_WIDTH = 44;
-const PILL_EASE = "cubic-bezier(.4, 0, .2, 1)";
-const PILL_DURATION = "500ms";
-const INDICATOR_TRANSITION = `transform ${PILL_DURATION} ${PILL_EASE}, width ${PILL_DURATION} ${PILL_EASE}, opacity 200ms ${PILL_EASE}`;
-const ITEM_TRANSITION = `width ${PILL_DURATION} ${PILL_EASE}, color 250ms ${PILL_EASE}`;
-const LABEL_TRANSITION = `max-width ${PILL_DURATION} ${PILL_EASE}, opacity 260ms ${PILL_EASE}, margin-left ${PILL_DURATION} ${PILL_EASE}`;
+const MENU_OPTIONS = [
+  { key: "orders", href: "/orders", label: "Orders", Icon: ClipboardList },
+  { key: "cart", href: "/cart", label: "Cart", Icon: ShoppingCart, isCart: true },
+  { key: "help", href: "/faq", label: "Help Centre", Icon: HelpCircle },
+  { key: "contact", href: "/contact", label: "Contact Us", Icon: PhoneCall },
+  { key: "store", href: "/contact", label: "Store Locator", Icon: MapPin },
+  { key: "exchange", href: "/faq", label: "Exchange Policy", Icon: RotateCcw },
+];
 
-// Module scope so the indicator position survives any remount
-let lastIndicatorState = null;
+const emptySubscribe = () => () => {};
+const getClientHydrated = () => true;
+const getServerHydrated = () => false;
+
+const PILL_SPRING = { type: "spring", stiffness: 520, damping: 38 };
 
 function getActiveIndex(pathname) {
   if (!pathname) return -1;
   if (pathname === "/") return 0;
   if (pathname === "/shop" || pathname.startsWith("/shop/")) return 1;
-  if (pathname === "/schools" || pathname.startsWith("/schools/")) return 2;
-  if (pathname === "/account" || pathname.startsWith("/account/")) return 3;
-  if (
-    pathname === "/orders" ||
-    pathname.startsWith("/orders/") ||
-    pathname === "/cart" ||
-    pathname.startsWith("/cart/")
-  ) {
-    return 4;
-  }
+  if (pathname === "/cart" || pathname.startsWith("/cart/")) return 2;
+  if (pathname === "/schools" || pathname.startsWith("/schools/")) return 3;
+  if (pathname === "/account" || pathname.startsWith("/account/")) return 4;
   return -1;
 }
 
 export default function BottomNav() {
   const pathname = usePathname();
+  const { totalItems } = useCart();
+  const { isSignedIn, signOut } = useAuth();
   const prefersReducedMotion = useReducedMotion();
-  const [pendingNav, setPendingNav] = useState(null);
-
-  const routeActiveIndex = useMemo(() => getActiveIndex(pathname), [pathname]);
-  const activeIndex =
-    pendingNav && pendingNav.fromPathname === pathname
-      ? pendingNav.index
-      : routeActiveIndex;
-
-  const rowRef = useRef(null);
-  const indicatorRef = useRef(null);
-  const itemRefs = useRef([]);
-  const labelRefs = useRef([]);
-  const naturalWidthsRef = useRef(NAV_ITEMS.map((item) => item.activeWidth));
-  const readyRef = useRef(lastIndicatorState !== null);
-  const reducedMotionRef = useRef(false);
-  const activeIndexRef = useRef(activeIndex);
-  const lastSizeRef = useRef(0);
-
-  useEffect(() => {
-    reducedMotionRef.current = Boolean(prefersReducedMotion);
-  }, [prefersReducedMotion]);
-
-  useEffect(() => {
-    activeIndexRef.current = activeIndex;
-  }, [activeIndex]);
-
-  const computeLayout = useCallback((idx, rowWidth) => {
-    const count = NAV_ITEMS.length;
-    if (idx < 0 || rowWidth <= 0) {
-      return { visible: false, x: 0, activeWidth: INACTIVE_WIDTH, gap: 0 };
-    }
-
-    const inactiveTotal = (count - 1) * INACTIVE_WIDTH;
-    const maxActive = Math.max(76, rowWidth - inactiveTotal);
-    const desired = naturalWidthsRef.current[idx] ?? NAV_ITEMS[idx].activeWidth;
-    const activeWidth = Math.min(desired, maxActive);
-    const freeSpace = Math.max(0, rowWidth - (inactiveTotal + activeWidth));
-    const gap = freeSpace / (count - 1);
-    const x = idx * (INACTIVE_WIDTH + gap);
-
-    return { visible: true, x, activeWidth, gap };
-  }, []);
-
-  const applyLayout = useCallback(
-    (idx, allowAnimate) => {
-      const rowEl = rowRef.current;
-      const indicatorEl = indicatorRef.current;
-      if (!rowEl || !indicatorEl) return;
-
-      const rowWidth = rowEl.clientWidth;
-      if (rowWidth === 0) return;
-
-      const isReduced =
-        reducedMotionRef.current ||
-        (typeof window !== "undefined" &&
-          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-
-      const layout = computeLayout(idx, rowWidth);
-      const shouldAnimate =
-        allowAnimate &&
-        readyRef.current &&
-        lastIndicatorState !== null &&
-        !isReduced;
-
-      // Update each item's exact width + label reveal in lockstep with the indicator
-      NAV_ITEMS.forEach((_, i) => {
-        const isCurrent = i === idx;
-        const itemEl = itemRefs.current[i];
-        const labelEl = labelRefs.current[i];
-
-        if (itemEl) {
-          itemEl.style.transition = shouldAnimate ? ITEM_TRANSITION : "none";
-          itemEl.style.width = `${isCurrent ? layout.activeWidth : INACTIVE_WIDTH}px`;
-        }
-        if (labelEl) {
-          labelEl.style.transition = shouldAnimate ? LABEL_TRANSITION : "none";
-          labelEl.style.maxWidth = isCurrent ? "72px" : "0px";
-          labelEl.style.opacity = isCurrent ? "1" : "0";
-          labelEl.style.marginLeft = isCurrent ? "6px" : "0px";
-        }
-      });
-
-      if (!layout.visible) {
-        indicatorEl.style.transition = isReduced
-          ? "none"
-          : `opacity 200ms ${PILL_EASE}`;
-        indicatorEl.style.opacity = "0";
-        lastIndicatorState = null;
-        return;
-      }
-
-      indicatorEl.style.transition = shouldAnimate
-        ? INDICATOR_TRANSITION
-        : "none";
-      indicatorEl.style.transform = `translate3d(${layout.x}px, 0, 0)`;
-      indicatorEl.style.width = `${layout.activeWidth}px`;
-      indicatorEl.style.opacity = "1";
-
-      if (!readyRef.current) {
-        // Flush initial placement so the very first tap animates cleanly
-        void indicatorEl.offsetWidth;
-        readyRef.current = true;
-      }
-
-      lastIndicatorState = layout;
-    },
-    [computeLayout]
+  const isHydrated = useSyncExternalStore(
+    emptySubscribe,
+    getClientHydrated,
+    getServerHydrated
   );
 
-  // Measure real text widths once (and after fonts finish loading)
-  const measureNaturalWidths = useCallback(() => {
-    const measured = NAV_ITEMS.map((item, i) => {
-      const labelEl = labelRefs.current[i];
-      if (!labelEl) return item.activeWidth;
-      const textWidth = Math.ceil(labelEl.scrollWidth);
-      // 18px icon + 6px gap + text width + 22px horizontal breathing room
-      return Math.max(82, 18 + 6 + textWidth + 22);
-    });
-    naturalWidthsRef.current = measured;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [hiddenForSearch, setHiddenForSearch] = useState(false);
+  const menuButtonRef = useRef(null);
+  const pushedMenuHistoryRef = useRef(false);
+  const prevPathnameRef = useRef(pathname);
+
+  const activeIndex = getActiveIndex(pathname);
+
+  const closeMenu = useCallback((fromPopState = false) => {
+    setMenuOpen(false);
+    if (!fromPopState && pushedMenuHistoryRef.current && typeof window !== "undefined") {
+      pushedMenuHistoryRef.current = false;
+      if (window.history.state?.vsuBottomMenu) {
+        window.history.back();
+      }
+    } else if (fromPopState) {
+      pushedMenuHistoryRef.current = false;
+    }
   }, []);
 
-  useLayoutEffect(() => {
-    if (!readyRef.current) {
-      measureNaturalWidths();
+  const toggleMenu = useCallback(() => {
+    if (menuOpen) {
+      closeMenu(false);
+    } else {
+      if (typeof window !== "undefined") {
+        window.history.pushState({ vsuBottomMenu: true }, "");
+        pushedMenuHistoryRef.current = true;
+      }
+      setMenuOpen(true);
     }
-    applyLayout(activeIndex, true);
-  }, [activeIndex, applyLayout, measureNaturalWidths]);
+  }, [menuOpen, closeMenu]);
 
-  // Snap ONLY when container width actually changes (resize / orientation / fonts)
+  // Close menu whenever route changes
   useEffect(() => {
-    const rowEl = rowRef.current;
-    if (!rowEl) return;
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      if (pushedMenuHistoryRef.current) {
+        pushedMenuHistoryRef.current = false;
+      }
+      queueMicrotask(() => setMenuOpen(false));
+    }
+  }, [pathname]);
 
-    lastSizeRef.current = rowEl.clientWidth;
+  // Listen to shop search mode toggle so BottomNav hides cleanly while searching
+  useEffect(() => {
+    const handleSearchMode = (e) => {
+      const active = Boolean(e.detail?.active);
+      setHiddenForSearch(active);
+      if (active) {
+        pushedMenuHistoryRef.current = false;
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener("vardhman-search-mode", handleSearchMode);
+    return () => window.removeEventListener("vardhman-search-mode", handleSearchMode);
+  }, []);
 
-    const handleResize = () => {
-      const nextWidth = rowEl.clientWidth;
-      if (nextWidth === 0 || nextWidth === lastSizeRef.current) return;
-      lastSizeRef.current = nextWidth;
-      applyLayout(activeIndexRef.current, false);
+  // Close on Escape key & browser/phone Back button
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        closeMenu(false);
+        requestAnimationFrame(() => menuButtonRef.current?.focus());
+      }
     };
 
-    window.addEventListener("resize", handleResize);
+    const handlePopState = () => {
+      closeMenu(true);
+    };
 
-    let observer;
-    if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(handleResize);
-      observer.observe(rowEl);
-    }
-
-    let cancelled = false;
-    if (document.fonts?.ready) {
-      document.fonts.ready.then(() => {
-        if (cancelled) return;
-        measureNaturalWidths();
-        applyLayout(activeIndexRef.current, false);
-      });
-    }
-
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("popstate", handlePopState);
     return () => {
-      cancelled = true;
-      window.removeEventListener("resize", handleResize);
-      observer?.disconnect();
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("popstate", handlePopState);
     };
-  }, [applyLayout, measureNaturalWidths]);
+  }, [menuOpen, closeMenu]);
+
+  if (hiddenForSearch) return null;
+
+  const badgeCount = isHydrated ? totalItems : 0;
 
   return (
-    <nav
-      className="md:hidden fixed left-3 right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 pointer-events-none"
-      aria-label="Bottom navigation"
-    >
-      <div className="pointer-events-auto relative mx-auto max-w-[460px] h-[60px] rounded-full bg-surface border border-brand shadow-[0_8px_28px_rgba(17,17,17,0.12)] px-1.5">
-        <div
-          ref={rowRef}
-          className="relative flex items-center justify-between w-full h-full"
-        >
-          {/* Single shared sliding solid brand-red pill */}
-          <div
-            ref={indicatorRef}
+    <>
+      {/* Backdrop scrim for outside tap */}
+      <AnimatePresence>
+        {menuOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
+            className="md:hidden fixed inset-0 z-40 bg-ink/25 backdrop-blur-[2px]"
+            onClick={() => closeMenu(false)}
             aria-hidden="true"
-            style={{
-              opacity: lastIndicatorState?.visible ? 1 : 0,
-              width: lastIndicatorState?.activeWidth ?? 88,
-              transform: lastIndicatorState
-                ? `translate3d(${lastIndicatorState.x}px, 0, 0)`
-                : "translate3d(0px, 0, 0)",
-            }}
-            className="pointer-events-none absolute left-0 top-[7px] h-[44px] rounded-full bg-brand will-change-[transform,width]"
           />
+        )}
+      </AnimatePresence>
 
-          {NAV_ITEMS.map(({ href, label, Icon, activeWidth }, idx) => {
-            const isMenuTab = href === "#menu";
-            const isActive = activeIndex === idx;
+      <nav
+        className="md:hidden fixed left-2.5 right-2.5 min-[360px]:left-3 min-[360px]:right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 pointer-events-none"
+        aria-label="Bottom navigation"
+      >
+        <div className="mx-auto max-w-[460px] flex flex-col items-end">
+          {/* Rounded 4-column menu panel above the bottom bar (light cream/red theme) */}
+          <AnimatePresence>
+            {menuOpen && (
+              <motion.div
+                id="mobile-menu-panel"
+                role="dialog"
+                aria-modal="true"
+                aria-label="More options"
+                initial={
+                  prefersReducedMotion
+                    ? { opacity: 1 }
+                    : { opacity: 0, scale: 0.92, y: 14 }
+                }
+                animate={
+                  prefersReducedMotion
+                    ? { opacity: 1 }
+                    : { opacity: 1, scale: 1, y: 0 }
+                }
+                exit={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, scale: 0.94, y: 10 }
+                }
+                transition={{
+                  duration: prefersReducedMotion ? 0 : 0.22,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                style={{ transformOrigin: "bottom right" }}
+                className="pointer-events-auto w-full mb-2.5 rounded-[24px] bg-surface border border-brand-line shadow-[0_12px_36px_rgba(17,17,17,0.14)] p-3.5 sm:p-4"
+              >
+                <div className="grid grid-cols-4 gap-x-2 gap-y-3.5">
+                  {MENU_OPTIONS.map(({ key, href, label, Icon, isCart }) => (
+                    <Link
+                      key={key}
+                      href={href}
+                      onClick={() => {
+                        pushedMenuHistoryRef.current = false;
+                        setMenuOpen(false);
+                      }}
+                      className="group flex flex-col items-center gap-1.5 min-w-0 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 rounded-[14px]"
+                    >
+                      <span className="relative w-full max-w-[56px] aspect-square rounded-[16px] bg-tile border border-line group-hover:border-brand-line group-hover:bg-brand-tint flex items-center justify-center text-ink group-hover:text-brand transition-colors duration-150">
+                        <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+                        {isCart && badgeCount > 0 && (
+                          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-white text-[10px] font-bold font-tabular flex items-center justify-center border border-surface leading-none">
+                            {badgeCount > 99 ? "99+" : badgeCount}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[11px] font-medium text-body group-hover:text-ink text-center leading-tight line-clamp-2">
+                        {label}
+                      </span>
+                    </Link>
+                  ))}
 
-            const sharedClassName = cn(
-              "relative z-10 flex items-center justify-center h-[44px] min-w-[44px] rounded-full shrink-0 overflow-hidden cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2",
-              isActive ? "text-white" : "text-muted hover:text-ink"
-            );
+                  {/* Log Out / Sign In option */}
+                  {isHydrated && isSignedIn ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pushedMenuHistoryRef.current = false;
+                        setMenuOpen(false);
+                        signOut();
+                      }}
+                      className="group flex flex-col items-center gap-1.5 min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 rounded-[14px]"
+                    >
+                      <span className="w-full max-w-[56px] aspect-square rounded-[16px] bg-brand-tint border border-brand-line flex items-center justify-center text-brand group-hover:bg-brand group-hover:text-white transition-colors duration-150">
+                        <LogOut size={20} strokeWidth={1.75} aria-hidden="true" />
+                      </span>
+                      <span className="text-[11px] font-semibold text-brand text-center leading-tight">
+                        Log Out
+                      </span>
+                    </button>
+                  ) : (
+                    <Link
+                      href={
+                        pathname && pathname !== "/account"
+                          ? `/account?next=${encodeURIComponent(pathname)}`
+                          : "/account"
+                      }
+                      onClick={() => {
+                        pushedMenuHistoryRef.current = false;
+                        setMenuOpen(false);
+                      }}
+                      className="group flex flex-col items-center gap-1.5 min-w-0 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 rounded-[14px]"
+                    >
+                      <span className="w-full max-w-[56px] aspect-square rounded-[16px] bg-brand-tint border border-brand-line flex items-center justify-center text-brand group-hover:bg-brand group-hover:text-white transition-colors duration-150">
+                        <LogIn size={20} strokeWidth={1.75} aria-hidden="true" />
+                      </span>
+                      <span className="text-[11px] font-semibold text-brand text-center leading-tight">
+                        Sign In
+                      </span>
+                    </Link>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-            const content = (
-              <>
-                <Icon
-                  size={18}
-                  strokeWidth={isActive ? 2 : 1.65}
-                  className="shrink-0"
-                  aria-hidden="true"
+          {/* Bottom row: Pill (5 items) + Separate circular Menu button */}
+          <div className="w-full flex items-center gap-2 min-[360px]:gap-2.5 pointer-events-none">
+            {/* Main pill with 5 buttons: Home, Shop, Cart, Schools, Profile */}
+            <div className="pointer-events-auto flex-1 min-w-0 h-[56px] min-[360px]:h-[60px] rounded-full bg-surface border border-brand shadow-[0_8px_28px_rgba(17,17,17,0.12)] p-1 flex items-center">
+              {PILL_ITEMS.map(({ href, label, Icon, isCart }, idx) => {
+                const isActive = activeIndex === idx;
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-label={
+                      isCart && badgeCount > 0
+                        ? `Cart (${badgeCount} items)`
+                        : label
+                    }
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => {
+                      if (menuOpen) closeMenu(false);
+                    }}
+                    className={cn(
+                      "relative flex-1 min-w-0 h-full rounded-full flex flex-col items-center justify-center select-none transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2",
+                      isActive ? "text-white" : "text-muted hover:text-ink"
+                    )}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="bottom-nav-active-pill"
+                        transition={prefersReducedMotion ? { duration: 0 } : PILL_SPRING}
+                        className="absolute inset-0 rounded-full bg-brand"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center justify-center">
+                      <Icon
+                        size={18}
+                        strokeWidth={isActive ? 2.1 : 1.7}
+                        aria-hidden="true"
+                      />
+                      {isCart && badgeCount > 0 && (
+                        <span
+                          className={cn(
+                            "absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold font-tabular flex items-center justify-center leading-none border",
+                            isActive
+                              ? "bg-white text-brand border-brand"
+                              : "bg-brand text-white border-surface"
+                          )}
+                        >
+                          {badgeCount > 99 ? "99+" : badgeCount}
+                        </span>
+                      )}
+                    </span>
+                    <span className="relative z-10 text-[9px] min-[360px]:text-[10px] font-semibold leading-none mt-1 truncate max-w-full px-0.5">
+                      {label}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {/* Separate circular Menu button (reference "+" placement, ☰ morphing smoothly to ×) */}
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={toggleMenu}
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-menu-panel"
+              className={cn(
+                "pointer-events-auto shrink-0 w-[56px] h-[56px] min-[360px]:w-[60px] min-[360px]:h-[60px] rounded-full border border-brand shadow-[0_8px_28px_rgba(17,17,17,0.12)] flex items-center justify-center cursor-pointer transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2",
+                menuOpen
+                  ? "bg-brand text-white"
+                  : "bg-surface text-ink hover:text-brand"
+              )}
+            >
+              <span
+                className="relative w-5 h-5 flex items-center justify-center"
+                aria-hidden="true"
+              >
+                <span
+                  className={cn(
+                    "absolute w-5 h-[2px] rounded-full bg-current transition-transform duration-250 ease-out",
+                    menuOpen ? "translate-y-0 rotate-45" : "-translate-y-[6px]"
+                  )}
                 />
                 <span
-                  ref={(el) => {
-                    labelRefs.current[idx] = el;
-                  }}
-                  style={{
-                    maxWidth: isActive ? "72px" : "0px",
-                    opacity: isActive ? 1 : 0,
-                    marginLeft: isActive ? "6px" : "0px",
-                  }}
-                  className="overflow-hidden whitespace-nowrap text-xs font-semibold leading-none tracking-[0.01em]"
-                >
-                  {label}
-                </span>
-              </>
-            );
-
-            if (isMenuTab) {
-              return (
-                <button
-                  key={label}
-                  ref={(el) => {
-                    itemRefs.current[idx] = el;
-                  }}
-                  type="button"
-                  style={{ width: isActive ? `${activeWidth}px` : `${INACTIVE_WIDTH}px` }}
-                  onClick={() => {
-                    window.dispatchEvent(new CustomEvent("vardhman-open-menu"));
-                  }}
-                  className={sharedClassName}
-                  aria-label={label}
-                  aria-current={routeActiveIndex === idx ? "page" : undefined}
-                >
-                  {content}
-                </button>
-              );
-            }
-
-            return (
-              <Link
-                key={label}
-                ref={(el) => {
-                  itemRefs.current[idx] = el;
-                }}
-                href={href}
-                style={{ width: isActive ? `${activeWidth}px` : `${INACTIVE_WIDTH}px` }}
-                onClick={(e) => {
-                  if (
-                    e.metaKey ||
-                    e.ctrlKey ||
-                    e.shiftKey ||
-                    e.altKey ||
-                    e.button !== 0
-                  ) {
-                    return;
-                  }
-                  setPendingNav(
-                    idx === routeActiveIndex
-                      ? null
-                      : { index: idx, fromPathname: pathname }
-                  );
-                }}
-                className={sharedClassName}
-                aria-label={label}
-                aria-current={routeActiveIndex === idx ? "page" : undefined}
-              >
-                {content}
-              </Link>
-            );
-          })}
+                  className={cn(
+                    "absolute w-5 h-[2px] rounded-full bg-current transition-all duration-200 ease-out",
+                    menuOpen ? "opacity-0 scale-x-0" : "opacity-100 scale-x-100"
+                  )}
+                />
+                <span
+                  className={cn(
+                    "absolute w-5 h-[2px] rounded-full bg-current transition-transform duration-250 ease-out",
+                    menuOpen ? "translate-y-0 -rotate-45" : "translate-y-[6px]"
+                  )}
+                />
+              </span>
+            </button>
+          </div>
         </div>
-      </div>
-    </nav>
+      </nav>
+    </>
   );
 }
