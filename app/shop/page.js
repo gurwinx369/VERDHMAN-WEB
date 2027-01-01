@@ -469,7 +469,7 @@ function ShopContent() {
               <p className="text-xs text-muted mt-1">{error}</p>
             </div>
           ) : products.length > 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-5 pb-20 md:pb-0">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-5">
               {products.map((product, index) => (
                 <ProductCard
                   key={product.id}
