@@ -78,25 +78,29 @@ export function NotificationProvider({ children }) {
 
   useEffect(() => {
     if (!isHydrated) return;
-
-    if (mock) {
-      setNotifications(readMockList());
-      setError("");
-      setLoading(false);
-      return;
-    }
-
-    if (!isSignedIn) {
-      setNotifications([]);
-      setError("");
-      setLoading(false);
-      return;
-    }
-
     let active = true;
-    setLoading(true);
-    setError("");
-    notificationService.getNotifications().then((res) => {
+
+    (async () => {
+      await Promise.resolve();
+      if (!active) return;
+
+      if (mock) {
+        setNotifications(readMockList());
+        setError("");
+        setLoading(false);
+        return;
+      }
+
+      if (!isSignedIn) {
+        setNotifications([]);
+        setError("");
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+      const res = await notificationService.getNotifications();
       if (!active) return;
       if (res.success && Array.isArray(res.data)) {
         setNotifications(res.data);
@@ -104,7 +108,8 @@ export function NotificationProvider({ children }) {
         setError(res.error?.message || "Unable to load notifications.");
       }
       setLoading(false);
-    });
+    })();
+
     return () => {
       active = false;
     };
