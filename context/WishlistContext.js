@@ -43,12 +43,16 @@ export function WishlistProvider({ children }) {
 
   useEffect(() => {
     if (!isHydrated) return;
+    let active = true;
     if (mock || !isSignedIn) {
-      setWishlist(readLocalWishlist());
-      return;
+      Promise.resolve().then(() => {
+        if (active) setWishlist(readLocalWishlist());
+      });
+      return () => {
+        active = false;
+      };
     }
 
-    let active = true;
     userService.getWishlist().then((res) => {
       if (!active) return;
       if (res.success && Array.isArray(res.data)) {

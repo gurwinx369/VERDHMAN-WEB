@@ -65,8 +65,13 @@ export function AuthProvider({ children }) {
         setAuthUser(null);
       }
     });
-    hydrateSession();
-    return () => setSessionExpiredHandler(null);
+    const timer = setTimeout(() => {
+      hydrateSession();
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      setSessionExpiredHandler(null);
+    };
   }, [hydrateSession, mock]);
 
   const signInWithGoogle = useCallback(

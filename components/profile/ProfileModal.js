@@ -3,12 +3,17 @@
 import { useState, useEffect } from "react";
 import { X, Check, School } from "lucide-react";
 import { useProfile } from "@/context/ProfileContext";
-import { schools } from "@/data/schools";
+import { isMockMode } from "@/services/apiClient";
+import { schoolService } from "@/services/schoolService";
+import { schools as mockSchools } from "@/data/schools";
 import { cn } from "@/lib/cn";
 
 export default function ProfileModal({ onClose }) {
+  const mock = isMockMode();
   const { profile, updateProfile } = useProfile();
 
+  const [availableSchools, setAvailableSchools] = useState(mock ? mockSchools : []);
+  const [loadingSchools, setLoadingSchools] = useState(!mock);
   const [formData, setFormData] = useState(() => ({
     name: profile?.name || "",
     phone: profile?.phone || "",
@@ -16,7 +21,25 @@ export default function ProfileModal({ onClose }) {
     linkedSchools: profile?.linkedSchools || [],
   }));
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
+
+  useEffect(() => {
+    if (mock) return;
+    let active = true;
+    schoolService.getSchools({ limit: 100 }).then((res) => {
+      if (!active) return;
+      if (res.success && Array.isArray(res.data)) {
+        setAvailableSchools(res.data);
+      } else {
+        setAvailableSchools([]);
+      }
+      setLoadingSchools(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [mock]);
 
   // Close on Escape key and prevent background body scroll
   useEffect(() => {
@@ -50,7 +73,7 @@ export default function ProfileModal({ onClose }) {
       newErrors.email = "Please enter a valid email address";
     }
 
-    if (formData.linkedSchools.length === 0) {
+    if (availableSchools.length > 0 && mock && formData.linkedSchools.length === 0) {
       newErrors.schools = "Select at least one linked partner school";
     }
 
@@ -58,16 +81,22 @@ export default function ProfileModal({ onClose }) {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError("");
     if (!validate()) return;
 
-    updateProfile({
+    const res = await updateProfile({
       name: formData.name.trim(),
       phone: formData.phone.trim(),
       email: formData.email.trim(),
       linkedSchools: formData.linkedSchools,
     });
+
+    if (res && res.success === false) {
+      setSubmitError(res.error || "Could not update profile.");
+      return;
+    }
 
     setIsSuccess(true);
     if (typeof window !== "undefined") {
@@ -222,30 +251,38 @@ export default function ProfileModal({ onClose }) {
               Linked Schools (Select All That Apply)
             </label>
             <div className="max-h-36 overflow-y-auto space-y-1.5 border border-line rounded-btn p-2.5 bg-paper">
-              {schools.map((school) => {
-                const isSelected = formData.linkedSchools.includes(school.name);
-                return (
-                  <button
-                    key={school.id}
-                    type="button"
-                    onClick={() => toggleSchool(school.name)}
-                    className={cn(
-                      "w-full flex items-center justify-between px-2.5 py-1.5 rounded-[6px] text-left text-xs transition",
-                      isSelected
-                        ? "bg-brand text-white font-medium shadow-xs"
-                        : "hover:bg-tile text-ink"
-                    )}
-                  >
-                    <span className="flex items-center gap-2 truncate">
-                      <School size={13} className="shrink-0" />
-                      <span className="truncate">{school.name}</span>
-                    </span>
-                    {isSelected && (
-                      <Check size={13} strokeWidth={2.5} className="shrink-0 ml-1" />
-                    )}
-                  </button>
-                );
-              })}
+              {loadingSchools ? (
+                <p className="text-xs text-muted py-2 text-center">Loading schools...</p>
+              ) : availableSchools.length > 0 ? (
+                availableSchools.map((school) => {
+                  const isSelected = formData.linkedSchools.includes(school.name);
+                  return (
+                    <button
+                      key={school.id}
+                      type="button"
+                      onClick={() => toggleSchool(school.name)}
+                      className={cn(
+                        "w-full flex items-center justify-between px-2.5 py-1.5 rounded-[6px] text-left text-xs transition",
+                        isSelected
+                          ? "bg-brand text-white font-medium shadow-xs"
+                          : "hover:bg-tile text-ink"
+                      )}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <School size={13} className="shrink-0" />
+                        <span className="truncate">{school.name}</span>
+                      </span>
+                      {isSelected && (
+                        <Check size={13} strokeWidth={2.5} className="shrink-0 ml-1" />
+                      )}
+                    </button>
+                  );
+                })
+              ) : (
+                <p className="text-xs text-muted py-2 text-center">
+                  No partner schools available right now.
+                </p>
+              )}
             </div>
             {errors.schools && (
               <p className="text-[11px] text-brand font-medium mt-1">
@@ -253,6 +290,12 @@ export default function ProfileModal({ onClose }) {
               </p>
             )}
           </div>
+
+          {submitError && (
+            <p className="text-xs text-brand font-semibold bg-brand-tint border border-brand-line rounded-btn px-3 py-2">
+              {submitError}
+            </p>
+          )}
 
           {/* Action Buttons */}
           <div className="pt-3 border-t border-line flex items-center gap-2.5">

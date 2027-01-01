@@ -29,20 +29,30 @@ export default function CartPage() {
   const [selectedAddress, setSelectedAddress] = useState(null);
 
   useEffect(() => {
-    setSelectedAddress(addressService.getSelectedAddressData());
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) setSelectedAddress(addressService.getSelectedAddressData());
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
+    let active = true;
     if (mock || !isSignedIn || cart.length === 0) {
-      setQuote(null);
-      return;
+      Promise.resolve().then(() => {
+        if (active) setQuote(null);
+      });
+      return () => {
+        active = false;
+      };
     }
     const items = cart
       .filter((i) => i.variantId && /^[0-9a-f-]{36}$/i.test(i.variantId))
       .map((i) => ({ variantId: i.variantId, qty: i.qty }));
     if (items.length === 0) return;
 
-    let active = true;
     orderService
       .quoteCheckout({
         items,

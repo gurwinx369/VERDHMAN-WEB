@@ -28,8 +28,11 @@ export default function SchoolUniformClient({ slug }) {
 
   useEffect(() => {
     let active = true;
-    setLoadingSchool(true);
-    schoolService.getSchoolBySlug(slug).then((res) => {
+    (async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setLoadingSchool(true);
+      const res = await schoolService.getSchoolBySlug(slug);
       if (!active) return;
       if (res.success && res.data) {
         setSchool(res.data);
@@ -40,7 +43,7 @@ export default function SchoolUniformClient({ slug }) {
         }
       }
       setLoadingSchool(false);
-    });
+    })();
     return () => {
       active = false;
     };
@@ -49,14 +52,17 @@ export default function SchoolUniformClient({ slug }) {
   useEffect(() => {
     if (!school || !activeClass) return;
     let active = true;
-    setLoadingProducts(true);
-    productService.getProducts({ school: school.slug, class: activeClass, limit: 50 }).then((res) => {
+    (async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setLoadingProducts(true);
+      const res = await productService.getProducts({ school: school.slug, class: activeClass, limit: 50 });
       if (!active) return;
       if (res.success && Array.isArray(res.data)) {
         setUniforms(res.data);
       }
       setLoadingProducts(false);
-    });
+    })();
     return () => {
       active = false;
     };

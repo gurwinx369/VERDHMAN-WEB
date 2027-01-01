@@ -23,8 +23,11 @@ export default function SchoolsPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    schoolService.getSchools({ limit: 50 }).then((res) => {
+    (async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setLoading(true);
+      const res = await schoolService.getSchools({ limit: 50 });
       if (!active) return;
       if (res.success && Array.isArray(res.data)) {
         setSchools(res.data);
@@ -32,7 +35,7 @@ export default function SchoolsPage() {
         setError(res.error?.message || "Could not load partner schools.");
       }
       setLoading(false);
-    });
+    })();
     return () => {
       active = false;
     };

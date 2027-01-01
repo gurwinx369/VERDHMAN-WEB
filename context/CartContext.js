@@ -17,14 +17,34 @@ import { useAuth } from "./AuthContext";
 
 const CartContext = createContext(null);
 const STORAGE_KEY = "vardhman-cart";
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+const DEMO_ID_RE = /^(prod-\d+|rec-\d+|bundle-complete-4pc)$/i;
+const DEMO_ITEM_IDS = new Set(demoCartItems.map((i) => String(i.id)));
 
-function readLocalCart() {
+function isDemoCartItem(item) {
+  if (!item) return false;
+  // Never strip an item that references a real backend variant UUID
+  if (item.variantId && UUID_RE.test(String(item.variantId))) return false;
+  const id = String(item.id || "");
+  const productId = String(item.productId || "");
+  return DEMO_ITEM_IDS.has(id) || DEMO_ITEM_IDS.has(productId) || DEMO_ID_RE.test(id) || DEMO_ID_RE.test(productId);
+}
+
+function readLocalCart(stripDemo = false) {
   if (typeof window === "undefined") return [];
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored !== null) {
       const parsed = JSON.parse(stored);
-      return Array.isArray(parsed) ? parsed : [];
+      const list = Array.isArray(parsed) ? parsed : [];
+      if (stripDemo) {
+        const cleaned = list.filter((item) => !isDemoCartItem(item));
+        if (cleaned.length !== list.length) {
+          writeLocalCart(cleaned);
+        }
+        return cleaned;
+      }
+      return list;
     }
     if (SEED_DEMO_CART) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(demoCartItems));
@@ -88,26 +108,30 @@ export function CartProvider({ children }) {
   // Hydrate cart (guest from localStorage; signed-in merges local -> server once)
   useEffect(() => {
     if (!isHydrated) return;
-    const localItems = readLocalCart();
-
-    if (mock || !isSignedIn) {
-      syncedUserRef.current = false;
-      setCart(localItems);
-      return;
-    }
-
-    if (syncedUserRef.current) return;
-    syncedUserRef.current = true;
-
-    const guestVariantItems = localItems
-      .filter((i) => i.variantId && /^[0-9a-f-]{36}$/i.test(i.variantId))
-      .map((i) => ({ variantId: i.variantId, qty: Math.max(1, Number(i.qty) || 1) }));
+    let active = true;
 
     (async () => {
+      const localItems = readLocalCart(!mock);
+
+      if (mock || !isSignedIn) {
+        syncedUserRef.current = false;
+        await Promise.resolve();
+        if (active) setCart(localItems);
+        return;
+      }
+
+      if (syncedUserRef.current) return;
+      syncedUserRef.current = true;
+
+      const guestVariantItems = localItems
+        .filter((i) => i.variantId && UUID_RE.test(i.variantId))
+        .map((i) => ({ variantId: i.variantId, qty: Math.max(1, Number(i.qty) || 1) }));
+
       const res =
         guestVariantItems.length > 0
           ? await userService.saveCart(guestVariantItems, true)
           : await userService.getCart();
+      if (!active) return;
       if (res.success && Array.isArray(res.data?.items)) {
         const mapped = mapServerCartItems(res.data.items);
         setCart(mapped);
@@ -116,6 +140,10 @@ export function CartProvider({ children }) {
         setCart(localItems);
       }
     })();
+
+    return () => {
+      active = false;
+    };
   }, [isHydrated, isSignedIn, mock]);
 
   const persistCart = useCallback(

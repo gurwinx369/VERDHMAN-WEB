@@ -8,7 +8,6 @@ import SectionHeader from "@/components/ui/SectionHeader";
 import Reveal from "@/components/ui/Reveal";
 import TiltCard from "@/components/ui/TiltCard";
 import HeroSlideshow from "@/components/home/HeroSlideshow";
-import CategorySlider from "@/components/home/CategorySlider";
 import ReviewsMarquee from "@/components/home/ReviewsMarquee";
 import HomeFaqSection from "@/components/home/HomeFaqSection";
 import Footer from "@/components/layout/Footer";
@@ -147,16 +146,6 @@ export default function HomePage() {
           </div>
         </section>
       )}
-
-      {/* 3. "Shop uniforms" 6-Category Dynamic Auto-Slider */}
-      <section className="mx-auto w-full max-w-[1280px] px-4 md:px-6 lg:px-10">
-        <div className="vsu-rv">
-          <SectionHeader title="Shop uniforms" viewAllHref="/shop" />
-        </div>
-        <Reveal y={20}>
-          <CategorySlider />
-        </Reveal>
-      </section>
 
       {/* Parent Reviews Two-Row Horizontal Marquee */}
       <ReviewsMarquee />

@@ -26,9 +26,12 @@ export default function ProductDetailClient({ productId }) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError("");
-    productService.getProductById(productId).then((res) => {
+    (async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setLoading(true);
+      setError("");
+      const res = await productService.getProductById(productId);
       if (!active) return;
       if (res.success && res.data) {
         setProduct(res.data);
@@ -39,7 +42,7 @@ export default function ProductDetailClient({ productId }) {
         setError(res.error?.message || "Product not found.");
       }
       setLoading(false);
-    });
+    })();
     return () => {
       active = false;
       if (addedTimerRef.current) clearTimeout(addedTimerRef.current);

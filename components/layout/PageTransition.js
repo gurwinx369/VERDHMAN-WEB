@@ -82,7 +82,7 @@ export default function PageTransition({ children }) {
       className={
         isHome
           ? "w-full"
-          : "w-full pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0"
+          : "w-full pb-[calc(6.25rem+env(safe-area-inset-bottom))] md:pb-0"
       }
     >
       {children}

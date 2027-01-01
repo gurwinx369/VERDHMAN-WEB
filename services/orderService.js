@@ -9,7 +9,7 @@ import {
 import { orders } from "@/data/orders";
 
 const STATUS_LABELS = {
-  placed: "Order Placed",
+  placed: "Placed",
   accepted: "Accepted",
   packed: "Packed",
   shipped: "Shipped",
@@ -129,10 +129,10 @@ export function mapOrderDTO(raw) {
       ? raw.timeline
       : buildTimeline(status, events);
 
-  const currentIdx = Math.max(
-    0,
-    STEP_SEQUENCE.findIndex((s) => s.key === status)
-  );
+  const isClosed = status === "cancelled" || status === "rejected";
+  const rawStepIdx = STEP_SEQUENCE.findIndex((s) => s.key === status);
+  // OrderStepper uses 1-based step numbering (1 = Placed ... 6 = Delivered, 0 = Cancelled/Rejected)
+  const currentStep = isClosed ? 0 : rawStepIdx >= 0 ? rawStepIdx + 1 : 1;
 
   return {
     id: String(raw.id || raw.order_id),
@@ -150,15 +150,24 @@ export function mapOrderDTO(raw) {
     moreItems: Math.max(0, items.length - 1),
     events,
     timeline,
-    tracking: raw.tracking || {
-      current: currentIdx,
-      steps: STEP_SEQUENCE.map((s) => s.label),
-      eta: raw.deliveryDateTime
-        ? `Scheduled: ${formatDateTimeDisplay(raw.deliveryDateTime)}`
-        : raw.eta || "",
-      courier: raw.courier || "",
-      number: raw.trackingNumber || "",
-    },
+    tracking: raw.tracking
+      ? {
+          ...raw.tracking,
+          current: isClosed
+            ? 0
+            : raw.tracking.current >= 1
+              ? raw.tracking.current
+              : currentStep,
+        }
+      : {
+          current: currentStep,
+          steps: STEP_SEQUENCE.map((s) => s.label),
+          eta: raw.deliveryDateTime
+            ? `Scheduled: ${formatDateTimeDisplay(raw.deliveryDateTime)}`
+            : raw.eta || "",
+          courier: raw.courier || "",
+          number: raw.trackingNumber || "",
+        },
     deliveryDateTime: raw.deliveryDateTime || null,
     deliveryDateFormatted: raw.deliveryDateTime
       ? formatDateTimeDisplay(raw.deliveryDateTime)

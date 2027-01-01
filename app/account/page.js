@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -16,28 +16,54 @@ import {
   LogOut,
   Pencil,
 } from "lucide-react";
-import { orders } from "@/data/orders";
+import { orders as mockOrders } from "@/data/orders";
+import { isMockMode } from "@/services/apiClient";
+import { orderService } from "@/services/orderService";
 import { useWishlist } from "@/context/WishlistContext";
 import { useProfile } from "@/context/ProfileContext";
 import { useAuth } from "@/context/AuthContext";
 import MockSignInCard from "@/components/auth/MockSignInCard";
 import ProfileModal from "@/components/profile/ProfileModal";
 
+const ACTIVE_ORDER_STATUSES = new Set([
+  "placed",
+  "accepted",
+  "packed",
+  "shipped",
+  "out-for-delivery",
+]);
+
 function AccountContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const mock = isMockMode();
   const { wishlist } = useWishlist();
   const { profile } = useProfile();
   const { isSignedIn, isHydrated, signOut } = useAuth();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [activeOrdersCount, setActiveOrdersCount] = useState(() =>
+    mock
+      ? mockOrders.filter((o) => ACTIVE_ORDER_STATUSES.has(o.status)).length
+      : null
+  );
 
-  const activeOrdersCount = orders.filter(
-    (o) =>
-      o.status === "out-for-delivery" ||
-      o.status === "packed" ||
-      o.status === "shipped" ||
-      o.status === "placed"
-  ).length;
+  useEffect(() => {
+    if (mock || !isHydrated || !isSignedIn) return;
+    let active = true;
+    orderService.getOrders({ limit: 50 }).then((res) => {
+      if (!active) return;
+      if (res.success && Array.isArray(res.data)) {
+        setActiveOrdersCount(
+          res.data.filter((o) => ACTIVE_ORDER_STATUSES.has(o.status)).length
+        );
+      } else {
+        setActiveOrdersCount(0);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [mock, isHydrated, isSignedIn]);
 
   const handleSignInSuccess = () => {
     const nextParam = searchParams.get("next");
@@ -98,12 +124,14 @@ function AccountContent() {
             <p className="text-xs text-muted mt-1 font-tabular">{profile.phone}</p>
             <p className="text-xs text-muted">{profile.email}</p>
 
-            <div className="mt-4 pt-3 border-t border-line w-full text-xs text-muted">
-              Linked schools:{" "}
-              <span className="font-semibold text-ink">
-                {(profile.linkedSchools || []).join(", ")}
-              </span>
-            </div>
+            {Array.isArray(profile.linkedSchools) && profile.linkedSchools.length > 0 && (
+              <div className="mt-4 pt-3 border-t border-line w-full text-xs text-muted">
+                Linked schools:{" "}
+                <span className="font-semibold text-ink">
+                  {profile.linkedSchools.join(", ")}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Quick Action Tiles: My Orders & My Wishlist */}
@@ -119,7 +147,7 @@ function AccountContent() {
                 My Orders
               </span>
               <span className="text-[10px] text-brand font-semibold mt-0.5 font-tabular">
-                {activeOrdersCount} active
+                {activeOrdersCount === null ? "View all" : `${activeOrdersCount} active`}
               </span>
             </Link>
 
@@ -220,7 +248,13 @@ function AccountContent() {
 
               <button
                 type="button"
-                onClick={() => alert(`Active devices: ${profile.devices || 2} devices connected`)}
+                onClick={() =>
+                  alert(
+                    mock
+                      ? `Active devices: ${profile.devices || 2} devices connected`
+                      : "You are signed in on this browser session."
+                  )
+                }
                 className="w-full py-3 flex items-center justify-between text-left hover:text-brand transition group"
               >
                 <div className="flex items-center gap-3 text-ink group-hover:text-brand">
@@ -228,7 +262,11 @@ function AccountContent() {
                   <span className="text-sm font-medium">Manage devices</span>
                 </div>
                 <div className="flex items-center gap-1 text-xs text-muted">
-                  <span>{profile.devices || 2} active devices</span>
+                  <span>
+                    {mock
+                      ? `${profile.devices || 2} active devices`
+                      : "Current session"}
+                  </span>
                   <ChevronRight size={16} />
                 </div>
               </button>
