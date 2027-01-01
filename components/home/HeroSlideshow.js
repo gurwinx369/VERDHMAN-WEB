@@ -9,6 +9,7 @@ import {
   useTransform,
 } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { heroSlides as fallbackSlides } from "@/data/heroSlides";
 import { contentService } from "@/services/contentService";
 import HeroContent from "./HeroContent";
 import { HERO_INTERVAL_MS } from "@/lib/config";
@@ -17,7 +18,7 @@ const CROSSFADE_MS = 800;
 
 export default function HeroSlideshow() {
   const heroRef = useRef(null);
-  const [heroSlides, setHeroSlides] = useState([]);
+  const [heroSlides, setHeroSlides] = useState(fallbackSlides);
   const [slideState, setSlideState] = useState({
     current: 0,
     previous: null,
@@ -37,7 +38,7 @@ export default function HeroSlideshow() {
   useEffect(() => {
     let active = true;
     contentService.getBanners().then((res) => {
-      if (!active || !res.success || !Array.isArray(res.data)) return;
+      if (!active || !res.success || !Array.isArray(res.data) || res.data.length === 0) return;
       const mapped = res.data
         .filter((b) => b.active !== false && (b.imageUrl || b.src))
         .map((b, i) => ({
@@ -46,8 +47,10 @@ export default function HeroSlideshow() {
           alt: b.alt || b.title || "Vardhman School Uniforms",
           title: b.title || "Vardhman School Uniforms",
         }));
-      setHeroSlides(mapped);
-      setSlideState({ current: 0, previous: null, timerKey: 0 });
+      if (mapped.length > 0) {
+        setHeroSlides(mapped);
+        setSlideState({ current: 0, previous: null, timerKey: 0 });
+      }
     });
     return () => {
       active = false;
