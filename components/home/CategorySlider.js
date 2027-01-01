@@ -1,42 +1,71 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Shirt, AlertCircle, RefreshCw } from "lucide-react";
+import { isMockMode } from "@/services/apiClient";
 import { productService } from "@/services/productService";
 import { formatPrice } from "@/lib/format";
 import { SLIDER_INTERVAL_MS } from "@/lib/config";
 
 export default function CategorySlider() {
+  const mock = isMockMode();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isInteracting, setIsInteracting] = useState(false);
   const [isTabHidden, setIsTabHidden] = useState(false);
   const [isInView, setIsInView] = useState(false);
+  const [categoryItems, setCategoryItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const sliderRef = useRef(null);
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
 
-  const isPaused = isInteracting || isTabHidden || !isInView;
-
-  const [categoryItems, setCategoryItems] = useState([]);
+  const loadCategories = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    const res = await productService.getCategories();
+    if (res.success && Array.isArray(res.data)) {
+      const visible = mock
+        ? res.data
+        : res.data.filter((c) =>
+            c.productCount != null ? c.productCount > 0 : c.minPrice != null
+          );
+      setCategoryItems(visible);
+      setCurrentIndex(0);
+    } else {
+      setCategoryItems([]);
+      setError(res.error?.message || "Unable to load uniform categories.");
+    }
+    setLoading(false);
+  }, [mock]);
 
   useEffect(() => {
     let active = true;
     productService.getCategories().then((res) => {
       if (!active) return;
       if (res.success && Array.isArray(res.data)) {
-        setCategoryItems(res.data);
+        const visible = mock
+          ? res.data
+          : res.data.filter((c) =>
+              c.productCount != null ? c.productCount > 0 : c.minPrice != null
+            );
+        setCategoryItems(visible);
+        setCurrentIndex(0);
+      } else {
+        setCategoryItems([]);
+        setError(res.error?.message || "Unable to load uniform categories.");
       }
+      setLoading(false);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [mock]);
 
   const totalCards = categoryItems.length;
 
-  // Determine max visible index based on screen width (desktop shows 4, so max starting index is 2)
   const getVisibleCount = useCallback(() => {
     if (typeof window === "undefined") return 4;
     if (window.innerWidth >= 1280) return 4;
@@ -55,23 +84,26 @@ export default function CategorySlider() {
   }, [getVisibleCount]);
 
   const maxIndex = Math.max(0, totalCards - visibleCount);
+  const canScroll = totalCards > visibleCount;
+  const safeIndex = Math.min(currentIndex, maxIndex);
+  const isPaused = !canScroll || isInteracting || isTabHidden || !isInView;
 
   const nextSlide = useCallback(() => {
+    if (!canScroll) return;
     setCurrentIndex((prev) => (prev >= maxIndex ? 0 : prev + 1));
-  }, [maxIndex]);
+  }, [canScroll, maxIndex]);
 
   const prevSlide = useCallback(() => {
+    if (!canScroll) return;
     setCurrentIndex((prev) => (prev <= 0 ? maxIndex : prev - 1));
-  }, [maxIndex]);
+  }, [canScroll, maxIndex]);
 
-  // Track tab visibility independently so autoplay resumes properly
   useEffect(() => {
     const handleVisibility = () => setIsTabHidden(document.hidden);
     document.addEventListener("visibilitychange", handleVisibility);
     return () => document.removeEventListener("visibilitychange", handleVisibility);
   }, []);
 
-  // Pause autoplay while slider is scrolled off screen
   useEffect(() => {
     const el = sliderRef.current;
     if (!el || typeof IntersectionObserver === "undefined") {
@@ -87,7 +119,6 @@ export default function CategorySlider() {
     return () => observer.disconnect();
   }, []);
 
-  // Autoplay when visible, active tab, and not interacting
   useEffect(() => {
     if (isPaused) return;
     if (
@@ -101,16 +132,18 @@ export default function CategorySlider() {
     return () => clearInterval(interval);
   }, [isPaused, nextSlide]);
 
-  // Touch handlers for swipe
   const handleTouchStart = (e) => {
+    if (!canScroll) return;
     touchStartX.current = e.touches[0].clientX;
   };
 
   const handleTouchMove = (e) => {
+    if (!canScroll) return;
     touchEndX.current = e.touches[0].clientX;
   };
 
   const handleTouchEnd = () => {
+    if (!canScroll) return;
     const diff = touchStartX.current - touchEndX.current;
     if (Math.abs(diff) > 40) {
       if (diff > 0) {
@@ -120,6 +153,77 @@ export default function CategorySlider() {
       }
     }
   };
+
+  if (loading) {
+    return (
+      <div className="relative w-full">
+        <div className="sr-only" role="status" aria-live="polite" />
+        <div
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-5"
+          aria-busy="true"
+          inert={true}
+        >
+          {[1, 2, 3, 4].map((n) => (
+            <div
+              key={n}
+              aria-hidden="true"
+              className="bg-surface border border-line rounded-card p-3 md:p-4 flex flex-col justify-between aspect-[4/4.8] sm:aspect-[4/4.5] motion-safe:animate-pulse"
+            >
+              <div className="w-full h-3/5 bg-tile rounded-[10px] border border-line" />
+              <div className="flex items-end justify-between pt-2">
+                <div className="space-y-2 flex-1 pr-3">
+                  <div className="h-4 w-24 bg-tile rounded" />
+                  <div className="h-3 w-16 bg-tile rounded" />
+                </div>
+                <div className="w-8 h-8 rounded-full bg-tile shrink-0" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div
+        role="alert"
+        className="bg-surface border border-brand-line rounded-card p-8 text-center space-y-3 shadow-soft"
+      >
+        <AlertCircle size={32} className="mx-auto text-brand" aria-hidden="true" />
+        <h3 className="text-base font-bold text-ink">Unable to load uniform categories</h3>
+        <p className="text-xs sm:text-sm text-muted max-w-sm mx-auto">{error}</p>
+        <button
+          type="button"
+          onClick={loadCategories}
+          className="motion-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-btn bg-brand text-white text-xs font-bold uppercase tracking-wider hover:bg-brand-dark"
+        >
+          <RefreshCw size={14} aria-hidden="true" />
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (totalCards === 0) {
+    return (
+      <div className="bg-surface border border-line rounded-card p-8 sm:p-10 text-center space-y-3 shadow-soft">
+        <div className="w-12 h-12 rounded-full bg-tile text-muted mx-auto flex items-center justify-center border border-line">
+          <Shirt size={22} strokeWidth={1.7} aria-hidden="true" />
+        </div>
+        <h3 className="text-base font-bold text-ink">Uniform categories are being updated</h3>
+        <p className="text-xs sm:text-sm text-muted max-w-sm mx-auto">
+          New school uniform categories will appear here once published.
+        </p>
+        <Link
+          href="/schools"
+          className="motion-btn inline-flex items-center justify-center mt-1 px-5 py-2.5 rounded-btn bg-brand text-white text-xs font-bold uppercase tracking-wider hover:bg-brand-dark shadow-soft"
+        >
+          Browse schools
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -133,12 +237,18 @@ export default function CategorySlider() {
       onTouchEnd={handleTouchEnd}
       ref={sliderRef}
     >
+      <div className="sr-only" role="status" aria-live="polite">
+        {`${totalCards} uniform categories available`}
+      </div>
+
       {/* Carousel Track Container */}
       <div className="overflow-hidden py-1">
         <div
           className="flex transition-transform duration-500 ease-out gap-3 md:gap-5"
           style={{
-            transform: `translateX(-${currentIndex * (100 / visibleCount)}%)`,
+            transform: canScroll
+              ? `translateX(-${safeIndex * (100 / visibleCount)}%)`
+              : "none",
           }}
         >
           {categoryItems.map((category) => {
@@ -158,16 +268,20 @@ export default function CategorySlider() {
                       : `Shop ${category.title} uniforms`
                   }
                 >
-                  {/* Category Image */}
-                  <div className="motion-card-media relative w-full h-3/5 bg-tile rounded-[10px] overflow-hidden mb-2 border border-line">
-                    <Image
-                      src={category.image}
-                      alt={category.title}
-                      fill
-                      loading="lazy"
-                      className="object-cover"
-                      sizes="(max-width: 640px) 85vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-                    />
+                  {/* Real product cover image, or clean neutral icon tile if photo is missing */}
+                  <div className="motion-card-media relative w-full h-3/5 bg-tile rounded-[10px] overflow-hidden mb-2 border border-line flex items-center justify-center">
+                    {category.image ? (
+                      <Image
+                        src={category.image}
+                        alt={category.title}
+                        fill
+                        loading="lazy"
+                        className="object-cover"
+                        sizes="(max-width: 640px) 85vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+                      />
+                    ) : (
+                      <Shirt size={32} strokeWidth={1.5} className="text-muted" aria-hidden="true" />
+                    )}
                   </div>
 
                   {/* Title & dynamic min price */}
@@ -181,7 +295,6 @@ export default function CategorySlider() {
                       </p>
                     </div>
 
-                    {/* Red circular arrow CTA */}
                     <span
                       className="motion-arrow-r w-8 h-8 rounded-full bg-brand text-white flex items-center justify-center shrink-0 group-hover:bg-brand-dark transition duration-150 shadow-xs"
                       aria-hidden="true"
@@ -196,47 +309,47 @@ export default function CategorySlider() {
         </div>
       </div>
 
-      {/* Navigation Controls: Arrows and Dots */}
-      <div className="flex items-center justify-between mt-4">
-        {/* Pagination Dots */}
-        <div className="flex items-center gap-1.5" role="tablist" aria-label="Category slides">
-          {Array.from({ length: maxIndex + 1 }).map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => setCurrentIndex(idx)}
-              aria-label={`Go to slide group ${idx + 1}`}
-              aria-selected={currentIndex === idx}
-              role="tab"
-              className={`h-1.5 rounded-pill transition-[width,background-color] duration-[250ms] ${
-                currentIndex === idx
-                  ? "w-6 bg-brand"
-                  : "w-2 bg-ink/20 hover:bg-ink/50"
-              }`}
-            />
-          ))}
-        </div>
+      {/* Navigation Controls: shown only when more cards exist than fit in view */}
+      {canScroll && (
+        <div className="flex items-center justify-between mt-4">
+          <div className="flex items-center gap-1.5" role="tablist" aria-label="Category slides">
+            {Array.from({ length: maxIndex + 1 }).map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setCurrentIndex(idx)}
+                aria-label={`Go to slide group ${idx + 1}`}
+                aria-selected={safeIndex === idx}
+                role="tab"
+                className={`h-1.5 rounded-pill transition-[width,background-color] duration-[250ms] ${
+                  safeIndex === idx
+                    ? "w-6 bg-brand"
+                    : "w-2 bg-ink/20 hover:bg-ink/50"
+                }`}
+              />
+            ))}
+          </div>
 
-        {/* Prev / Next Buttons */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={prevSlide}
-            aria-label="Previous categories"
-            className="motion-btn w-8 h-8 rounded-full border border-line bg-surface hover:bg-tile text-ink flex items-center justify-center disabled:opacity-40"
-          >
-            <ChevronLeft size={16} strokeWidth={2} />
-          </button>
-          <button
-            type="button"
-            onClick={nextSlide}
-            aria-label="Next categories"
-            className="motion-btn w-8 h-8 rounded-full border border-line bg-surface hover:bg-tile text-ink flex items-center justify-center disabled:opacity-40"
-          >
-            <ChevronRight size={16} strokeWidth={2} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={prevSlide}
+              aria-label="Previous categories"
+              className="motion-btn w-8 h-8 rounded-full border border-line bg-surface hover:bg-tile text-ink flex items-center justify-center disabled:opacity-40"
+            >
+              <ChevronLeft size={16} strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              onClick={nextSlide}
+              aria-label="Next categories"
+              className="motion-btn w-8 h-8 rounded-full border border-line bg-surface hover:bg-tile text-ink flex items-center justify-center disabled:opacity-40"
+            >
+              <ChevronRight size={16} strokeWidth={2} />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

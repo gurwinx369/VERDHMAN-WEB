@@ -61,6 +61,7 @@ export function mapProductDTO(raw) {
 export function mapCategoryDTO(raw) {
   if (!raw) return null;
   const slug = String(raw.slug || raw.id);
+  const mock = isMockMode();
   return {
     id: slug,
     slug,
@@ -68,7 +69,10 @@ export function mapCategoryDTO(raw) {
     title: raw.label || raw.title || slug,
     sortOrder: raw.sortOrder ?? 0,
     minPrice: raw.minPrice != null ? Number(raw.minPrice) : null,
-    image: raw.image || CATEGORY_FALLBACK_IMAGES[slug] || "/images/products/oxford-shirt.jpg",
+    productCount: raw.productCount != null ? Number(raw.productCount) : null,
+    image:
+      raw.image ||
+      (mock ? CATEGORY_FALLBACK_IMAGES[slug] || "/images/products/oxford-shirt.jpg" : null),
   };
 }
 

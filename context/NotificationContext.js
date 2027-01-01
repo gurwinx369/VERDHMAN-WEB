@@ -4,110 +4,166 @@ import {
   createContext,
   useContext,
   useCallback,
+  useEffect,
   useMemo,
-  useSyncExternalStore,
+  useState,
 } from "react";
 import { SAMPLE_NOTIFICATIONS } from "@/data/notifications";
 import { isMockMode } from "@/services/apiClient";
+import { notificationService } from "@/services/notificationService";
+import { useAuth } from "./AuthContext";
 
 const NotificationContext = createContext(null);
 
-// Bumped to v2 so cached notifications pick up /orders/[orderId] links & updated phone
 const STORAGE_KEY = "vardhman-notifications-v2";
-const NOTIF_EVENT = "vardhman-notifications-update";
-const EMPTY_JSON = "[]";
-const MOCK_DEFAULT_JSON = JSON.stringify(SAMPLE_NOTIFICATIONS);
 
-function getDefaultJson() {
-  return isMockMode() ? MOCK_DEFAULT_JSON : EMPTY_JSON;
-}
-
-function subscribe(callback) {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener("storage", callback);
-  window.addEventListener(NOTIF_EVENT, callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener(NOTIF_EVENT, callback);
-  };
-}
-
-function getSnapshot() {
-  const defaultJson = getDefaultJson();
-  if (!isMockMode()) return EMPTY_JSON;
-  if (typeof window === "undefined") return defaultJson;
+function readMockList() {
+  if (typeof window === "undefined") return SAMPLE_NOTIFICATIONS;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw !== null ? raw : defaultJson;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
   } catch {
-    return defaultJson;
+    // Fallback to mock sample list in mock mode only
   }
-}
-
-function getServerSnapshot() {
-  return getDefaultJson();
+  return SAMPLE_NOTIFICATIONS;
 }
 
 export function NotificationProvider({ children }) {
   const mock = isMockMode();
-  const raw = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const { isSignedIn, isHydrated } = useAuth();
 
-  const notifications = useMemo(() => {
-    if (!mock) return [];
+  const [notifications, setNotifications] = useState(mock ? SAMPLE_NOTIFICATIONS : []);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const persistMock = useCallback((nextList) => {
+    if (typeof window === "undefined") return;
     try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : SAMPLE_NOTIFICATIONS;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextList));
     } catch {
-      return SAMPLE_NOTIFICATIONS;
+      // Ignore storage errors
     }
-  }, [raw, mock]);
+  }, []);
+
+  const refreshNotifications = useCallback(async () => {
+    if (!isHydrated) return;
+
+    if (mock) {
+      setNotifications(readMockList());
+      setError("");
+      setLoading(false);
+      return;
+    }
+
+    if (!isSignedIn) {
+      setNotifications([]);
+      setError("");
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    const res = await notificationService.getNotifications();
+    if (res.success && Array.isArray(res.data)) {
+      setNotifications(res.data);
+    } else {
+      setError(res.error?.message || "Unable to load notifications.");
+    }
+    setLoading(false);
+  }, [isHydrated, isSignedIn, mock]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+
+    if (mock) {
+      setNotifications(readMockList());
+      setError("");
+      setLoading(false);
+      return;
+    }
+
+    if (!isSignedIn) {
+      setNotifications([]);
+      setError("");
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setError("");
+    notificationService.getNotifications().then((res) => {
+      if (!active) return;
+      if (res.success && Array.isArray(res.data)) {
+        setNotifications(res.data);
+      } else {
+        setError(res.error?.message || "Unable to load notifications.");
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isHydrated, isSignedIn, mock]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
     [notifications]
   );
 
-  const saveList = useCallback((nextList) => {
-    if (typeof window === "undefined") return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextList));
-      window.dispatchEvent(new Event(NOTIF_EVENT));
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
-
   const markAsRead = useCallback(
     (id) => {
-      const nextList = notifications.map((n) =>
-        n.id === id ? { ...n, read: true } : n
-      );
-      saveList(nextList);
+      setNotifications((prev) => {
+        const next = prev.map((n) => (n.id === id ? { ...n, read: true } : n));
+        if (mock) persistMock(next);
+        return next;
+      });
     },
-    [notifications, saveList]
+    [mock, persistMock]
   );
 
   const markAllAsRead = useCallback(() => {
-    const nextList = notifications.map((n) => ({ ...n, read: true }));
-    saveList(nextList);
-  }, [notifications, saveList]);
+    setNotifications((prev) => {
+      const next = prev.map((n) => ({ ...n, read: true }));
+      if (mock) persistMock(next);
+      return next;
+    });
+  }, [mock, persistMock]);
 
   const replaceNotifications = useCallback(
     (nextList) => {
-      saveList(nextList);
+      const safeList = Array.isArray(nextList) ? nextList : [];
+      setNotifications(safeList);
+      if (mock) persistMock(safeList);
     },
-    [saveList]
+    [mock, persistMock]
   );
 
   const value = useMemo(
     () => ({
       notifications,
       unreadCount,
+      loading,
+      error,
+      refreshNotifications,
       markAsRead,
       markAllAsRead,
       replaceNotifications,
     }),
-    [notifications, unreadCount, markAsRead, markAllAsRead, replaceNotifications]
+    [
+      notifications,
+      unreadCount,
+      loading,
+      error,
+      refreshNotifications,
+      markAsRead,
+      markAllAsRead,
+      replaceNotifications,
+    ]
   );
 
   return (
