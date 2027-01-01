@@ -86,72 +86,74 @@ export default function HeroContent({
           </Link>
         </div>
 
-        {/* Dots Indicator with timed progress fill + Pause/Play button */}
-        <div className="pt-6 flex items-center justify-center md:justify-start gap-3">
-          <div
-            className="flex items-center gap-2"
-            role="tablist"
-            aria-label="Hero slide selection"
-          >
-            {Array.from({ length: totalSlides }).map((_, idx) => {
-              const isActive = currentSlide === idx;
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => onSelectSlide(idx)}
-                  aria-label={`Go to slide ${idx + 1}`}
-                  aria-current={isActive ? "true" : undefined}
-                  aria-selected={isActive}
-                  role="tab"
-                  className={cn(
-                    "relative h-2 rounded-pill overflow-hidden transition-[width,background-color] duration-[250ms]",
-                    isActive
-                      ? "w-8 bg-white/35 shadow-sm"
-                      : "w-2.5 bg-white/40 hover:bg-white/70"
-                  )}
-                >
-                  {isActive &&
-                    (isAutoplayActive ? (
-                      <motion.span
-                        key={`${currentSlide}-${timerKey}-play`}
-                        initial={{ scaleX: 0 }}
-                        animate={{ scaleX: 1 }}
-                        transition={{
-                          duration: HERO_INTERVAL_MS / 1000,
-                          ease: "linear",
-                        }}
-                        style={{ originX: 0 }}
-                        className="absolute inset-0 bg-white/95 rounded-pill"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <span
-                        className="absolute inset-0 bg-white/90 rounded-pill"
-                        aria-hidden="true"
-                      />
-                    ))}
-                </button>
-              );
-            })}
-          </div>
-
-          {onTogglePause && (
-            <button
-              type="button"
-              onClick={onTogglePause}
-              aria-label={isPaused ? "Play slideshow" : "Pause slideshow"}
-              aria-pressed={isPaused}
-              className="motion-btn inline-flex items-center justify-center w-6 h-6 rounded-full bg-black/45 hover:bg-black/75 border border-white/25 text-white/90 hover:text-white"
+        {/* Dots Indicator with timed progress fill + Pause/Play button (only when 2+ slides exist) */}
+        {totalSlides > 1 && (
+          <div className="pt-6 flex items-center justify-center md:justify-start gap-3">
+            <div
+              className="flex items-center gap-2"
+              role="tablist"
+              aria-label="Hero slide selection"
             >
-              {isPaused ? (
-                <Play size={11} className="fill-current ml-0.5" aria-hidden="true" />
-              ) : (
-                <Pause size={11} className="fill-current" aria-hidden="true" />
-              )}
-            </button>
-          )}
-        </div>
+              {Array.from({ length: totalSlides }).map((_, idx) => {
+                const isActive = currentSlide === idx;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => onSelectSlide(idx)}
+                    aria-label={`Go to slide ${idx + 1}`}
+                    aria-current={isActive ? "true" : undefined}
+                    aria-selected={isActive}
+                    role="tab"
+                    className={cn(
+                      "relative h-2 rounded-pill overflow-hidden transition-[width,background-color] duration-[250ms]",
+                      isActive
+                        ? "w-8 bg-white/35 shadow-sm"
+                        : "w-2.5 bg-white/40 hover:bg-white/70"
+                    )}
+                  >
+                    {isActive &&
+                      (isAutoplayActive ? (
+                        <motion.span
+                          key={`${currentSlide}-${timerKey}-play`}
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: 1 }}
+                          transition={{
+                            duration: HERO_INTERVAL_MS / 1000,
+                            ease: "linear",
+                          }}
+                          style={{ originX: 0 }}
+                          className="absolute inset-0 bg-white/95 rounded-pill"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span
+                          className="absolute inset-0 bg-white/90 rounded-pill"
+                          aria-hidden="true"
+                        />
+                      ))}
+                  </button>
+                );
+              })}
+            </div>
+
+            {onTogglePause && (
+              <button
+                type="button"
+                onClick={onTogglePause}
+                aria-label={isPaused ? "Play slideshow" : "Pause slideshow"}
+                aria-pressed={isPaused}
+                className="motion-btn inline-flex items-center justify-center w-6 h-6 rounded-full bg-black/45 hover:bg-black/75 border border-white/25 text-white/90 hover:text-white"
+              >
+                {isPaused ? (
+                  <Play size={11} className="fill-current ml-0.5" aria-hidden="true" />
+                ) : (
+                  <Pause size={11} className="fill-current" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

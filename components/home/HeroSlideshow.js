@@ -9,7 +9,6 @@ import {
   useTransform,
 } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { heroSlides as fallbackSlides } from "@/data/heroSlides";
 import { contentService } from "@/services/contentService";
 import HeroContent from "./HeroContent";
 import { HERO_INTERVAL_MS } from "@/lib/config";
@@ -18,6 +17,7 @@ const CROSSFADE_MS = 800;
 
 export default function HeroSlideshow() {
   const heroRef = useRef(null);
+  const [heroSlides, setHeroSlides] = useState([]);
   const [slideState, setSlideState] = useState({
     current: 0,
     previous: null,
@@ -34,12 +34,10 @@ export default function HeroSlideshow() {
   });
   const parallaxY = useTransform(scrollYProgress, [0, 1], ["0%", "10%"]);
 
-  const [heroSlides, setHeroSlides] = useState(fallbackSlides);
-
   useEffect(() => {
     let active = true;
     contentService.getBanners().then((res) => {
-      if (!active || !res.success || !Array.isArray(res.data) || res.data.length === 0) return;
+      if (!active || !res.success || !Array.isArray(res.data)) return;
       const mapped = res.data
         .filter((b) => b.active !== false && (b.imageUrl || b.src))
         .map((b, i) => ({
@@ -48,7 +46,8 @@ export default function HeroSlideshow() {
           alt: b.alt || b.title || "Vardhman School Uniforms",
           title: b.title || "Vardhman School Uniforms",
         }));
-      if (mapped.length > 0) setHeroSlides(mapped);
+      setHeroSlides(mapped);
+      setSlideState({ current: 0, previous: null, timerKey: 0 });
     });
     return () => {
       active = false;
@@ -56,19 +55,23 @@ export default function HeroSlideshow() {
   }, []);
 
   const totalSlides = heroSlides.length;
-  const currentSlide = slideState.current;
-  const previousSlide = slideState.previous;
-  const nextSlideIndex = (currentSlide + 1) % totalSlides;
+  const hasMultipleSlides = totalSlides > 1;
+  const currentSlide = totalSlides > 0 ? slideState.current % totalSlides : 0;
+  const previousSlide =
+    totalSlides > 1 && slideState.previous !== null
+      ? slideState.previous % totalSlides
+      : null;
+  const nextSlideIndex = totalSlides > 0 ? (currentSlide + 1) % totalSlides : 0;
   const isPaused = isManualPaused || isTabHidden || !isInView;
   const touchStartX = useRef(null);
   const touchEndX = useRef(null);
 
   const goToSlide = useCallback(
     (targetIndex) => {
+      if (totalSlides <= 1) return;
       setSlideState((prev) => {
         const normalized = ((targetIndex % totalSlides) + totalSlides) % totalSlides;
         if (normalized === prev.current) {
-          // Clicking the active dot restarts the 3s timer without flashing the image
           return { ...prev, timerKey: prev.timerKey + 1 };
         }
         return {
@@ -82,6 +85,7 @@ export default function HeroSlideshow() {
   );
 
   const nextSlide = useCallback(() => {
+    if (totalSlides <= 1) return;
     setSlideState((prev) => ({
       current: (prev.current + 1) % totalSlides,
       previous: prev.current,
@@ -90,6 +94,7 @@ export default function HeroSlideshow() {
   }, [totalSlides]);
 
   const prevSlide = useCallback(() => {
+    if (totalSlides <= 1) return;
     setSlideState((prev) => ({
       current: (prev.current - 1 + totalSlides) % totalSlides,
       previous: prev.current,
@@ -103,7 +108,6 @@ export default function HeroSlideshow() {
     return () => document.removeEventListener("visibilitychange", handleVisibility);
   }, []);
 
-  // Pause hero autoplay when scrolled off screen
   useEffect(() => {
     const el = heroRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -117,24 +121,24 @@ export default function HeroSlideshow() {
     return () => observer.disconnect();
   }, []);
 
-  // Auto-advance timer (every 3s; paused when manual-paused, tab hidden, offscreen, or reduced motion)
   useEffect(() => {
-    if (isPaused || prefersReducedMotion) return;
+    if (!hasMultipleSlides || isPaused || prefersReducedMotion) return;
     const t = setTimeout(nextSlide, HERO_INTERVAL_MS);
     return () => clearTimeout(t);
-  }, [currentSlide, slideState.timerKey, isPaused, prefersReducedMotion, nextSlide]);
+  }, [hasMultipleSlides, currentSlide, slideState.timerKey, isPaused, prefersReducedMotion, nextSlide]);
 
-  // Touch swipe support
   const handleTouchStart = (e) => {
+    if (!hasMultipleSlides) return;
     touchStartX.current = e.touches[0].clientX;
   };
 
   const handleTouchMove = (e) => {
+    if (!hasMultipleSlides) return;
     touchEndX.current = e.touches[0].clientX;
   };
 
   const handleTouchEnd = () => {
-    if (touchStartX.current === null || touchEndX.current === null) return;
+    if (!hasMultipleSlides || touchStartX.current === null || touchEndX.current === null) return;
     const diff = touchStartX.current - touchEndX.current;
     if (diff > 50) {
       nextSlide();
@@ -145,7 +149,7 @@ export default function HeroSlideshow() {
     touchEndX.current = null;
   };
 
-  const isAutoplayActive = !isPaused && !prefersReducedMotion;
+  const isAutoplayActive = hasMultipleSlides && !isPaused && !prefersReducedMotion;
 
   return (
     <section
@@ -154,21 +158,48 @@ export default function HeroSlideshow() {
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      aria-label="Official School Uniforms Hero Slideshow"
-      aria-roledescription="carousel"
+      aria-label={hasMultipleSlides ? "Official School Uniforms Hero Slideshow" : "Official School Uniforms"}
+      aria-roledescription={hasMultipleSlides ? "carousel" : undefined}
     >
-      {/* Scroll-linked parallax wrapper (separate from slide opacity/scale transforms) */}
+      {/* Background Layer: Branded crimson/ink gradient always visible immediately; uploaded banners layer cleanly on top */}
       <motion.div
-        style={{ y: prefersReducedMotion ? 0 : parallaxY }}
+        style={{ y: prefersReducedMotion || totalSlides === 0 ? 0 : parallaxY }}
         className="absolute inset-0 z-0 overflow-hidden will-change-transform bg-ink"
       >
-        {/* All slides stay mounted so incoming image crossfades cleanly over opaque previous slide */}
+        {/* Branded crimson/ink tailoring backdrop (zero stock images, AAA contrast >= 7.2:1) */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(125deg, #111111 0%, #1A0A0A 38%, #4A0B0B 72%, #8F0000 100%)",
+          }}
+          aria-hidden="true"
+        />
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              "radial-gradient(circle at 82% 24%, rgba(179, 0, 0, 0.28) 0%, rgba(179, 0, 0, 0) 56%)",
+          }}
+          aria-hidden="true"
+        />
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0px, rgba(255, 255, 255, 0.035) 1px, transparent 1px, transparent 28px)",
+          }}
+          aria-hidden="true"
+        />
+
         {heroSlides.map((slide, idx) => {
           const isActive = idx === currentSlide;
           const isPrevious = idx === previousSlide;
           const isNext = idx === nextSlideIndex;
-          const shouldFadeIn = isActive && previousSlide !== null && !prefersReducedMotion;
-          const shouldKeepZoom = (isActive || isPrevious) && !prefersReducedMotion;
+          const shouldFadeIn =
+            hasMultipleSlides && isActive && previousSlide !== null && !prefersReducedMotion;
+          const shouldKeepZoom =
+            hasMultipleSlides && (isActive || isPrevious) && !prefersReducedMotion;
 
           return (
             <div
@@ -183,9 +214,13 @@ export default function HeroSlideshow() {
                 zIndex: isActive ? 2 : isPrevious ? 1 : 0,
                 pointerEvents: isActive ? "auto" : "none",
               }}
-              role="group"
-              aria-roledescription="slide"
-              aria-label={`${slide.title} (${idx + 1} of ${totalSlides})`}
+              role={hasMultipleSlides ? "group" : undefined}
+              aria-roledescription={hasMultipleSlides ? "slide" : undefined}
+              aria-label={
+                hasMultipleSlides
+                  ? `${slide.title} (${idx + 1} of ${totalSlides})`
+                  : undefined
+              }
               aria-hidden={!isActive}
             >
               <div
@@ -217,31 +252,37 @@ export default function HeroSlideshow() {
           );
         })}
 
-        {/* Dark gradient overlay for WCAG AA contrast (≥ 4.5:1 on white text) */}
-        <div
-          className="absolute inset-0 z-20 pointer-events-none bg-gradient-to-r from-black/85 via-black/60 to-black/40"
-          aria-hidden="true"
-        />
+        {/* Dark gradient overlay when banners are present for WCAG AA contrast */}
+        {totalSlides > 0 && (
+          <div
+            className="absolute inset-0 z-20 pointer-events-none bg-gradient-to-r from-black/85 via-black/60 to-black/40"
+            aria-hidden="true"
+          />
+        )}
       </motion.div>
 
-      {/* Manual Navigation Arrows (Hover / Focusable) */}
-      <button
-        type="button"
-        onClick={prevSlide}
-        aria-label="Previous hero slide"
-        className="motion-btn absolute left-3 md:left-6 z-30 p-2 md:p-3 rounded-full bg-black/40 hover:bg-black/75 text-white/80 hover:text-white backdrop-blur-sm border border-white/20 opacity-0 group-hover:opacity-100 focus:opacity-100"
-      >
-        <ChevronLeft className="w-5 h-5 md:w-6 md:h-6" aria-hidden="true" />
-      </button>
+      {/* Manual Navigation Arrows (only when 2+ banners exist) */}
+      {hasMultipleSlides && (
+        <>
+          <button
+            type="button"
+            onClick={prevSlide}
+            aria-label="Previous hero slide"
+            className="motion-btn absolute left-3 md:left-6 z-30 p-2 md:p-3 rounded-full bg-black/40 hover:bg-black/75 text-white/80 hover:text-white backdrop-blur-sm border border-white/20 opacity-0 group-hover:opacity-100 focus:opacity-100"
+          >
+            <ChevronLeft className="w-5 h-5 md:w-6 md:h-6" aria-hidden="true" />
+          </button>
 
-      <button
-        type="button"
-        onClick={nextSlide}
-        aria-label="Next hero slide"
-        className="motion-btn absolute right-3 md:right-6 z-30 p-2 md:p-3 rounded-full bg-black/40 hover:bg-black/75 text-white/80 hover:text-white backdrop-blur-sm border border-white/20 opacity-0 group-hover:opacity-100 focus:opacity-100"
-      >
-        <ChevronRight className="w-5 h-5 md:w-6 md:h-6" aria-hidden="true" />
-      </button>
+          <button
+            type="button"
+            onClick={nextSlide}
+            aria-label="Next hero slide"
+            className="motion-btn absolute right-3 md:right-6 z-30 p-2 md:p-3 rounded-full bg-black/40 hover:bg-black/75 text-white/80 hover:text-white backdrop-blur-sm border border-white/20 opacity-0 group-hover:opacity-100 focus:opacity-100"
+          >
+            <ChevronRight className="w-5 h-5 md:w-6 md:h-6" aria-hidden="true" />
+          </button>
+        </>
+      )}
 
       {/* Dedicated Single HeroContent Layer */}
       <HeroContent
@@ -251,7 +292,7 @@ export default function HeroSlideshow() {
         onSelectSlide={goToSlide}
         isPaused={isManualPaused}
         isAutoplayActive={isAutoplayActive}
-        onTogglePause={() => setIsManualPaused((prev) => !prev)}
+        onTogglePause={hasMultipleSlides ? () => setIsManualPaused((prev) => !prev) : undefined}
       />
     </section>
   );

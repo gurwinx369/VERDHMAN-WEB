@@ -25,6 +25,7 @@ import Tabs from "@/components/ui/Tabs";
 import MockSignInCard from "@/components/auth/MockSignInCard";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationContext";
+import { isMockMode } from "@/services/apiClient";
 import { notificationService } from "@/services/notificationService";
 import { cn } from "@/lib/cn";
 
@@ -44,6 +45,27 @@ const TAB_LABELS = {
   all: "all",
   orders: "Orders",
   news: "What's new",
+};
+
+const EMPTY_STATE_COPY = {
+  all: {
+    title: "No notifications yet",
+    body: "Order updates and store alerts will appear here.",
+    ctaLabel: "Browse uniforms",
+    ctaHref: "/shop",
+  },
+  orders: {
+    title: "No order updates yet",
+    body: "Confirmations and delivery updates appear here after an order is placed.",
+    ctaLabel: "View orders",
+    ctaHref: "/orders",
+  },
+  news: {
+    title: "No announcements right now",
+    body: "Check back for new schools and uniform updates.",
+    ctaLabel: "Explore schools",
+    ctaHref: "/schools",
+  },
 };
 
 const TYPE_META = {
@@ -102,23 +124,34 @@ const TYPE_META = {
 const UNDO_DURATION_MS = 5000;
 
 export default function NotificationsPage() {
+  const mock = isMockMode();
   const { isSignedIn, isHydrated, authUser, signOut } = useAuth();
   const {
     notifications,
     unreadCount,
+    loading,
+    error,
+    refreshNotifications,
     markAsRead,
     markAllAsRead,
     replaceNotifications,
   } = useNotifications();
 
   const [activeTab, setActiveTab] = useState("all");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [busyAction, setBusyAction] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deletedUndo, setDeletedUndo] = useState(null); // { item, index }
+  const [statusMessage, setStatusMessage] = useState("");
 
   const undoTimerRef = useRef(null);
+  const pendingDeleteRef = useRef(null); // { item, index }
+  const notificationsRef = useRef(notifications);
   const confirmCancelRef = useRef(null);
+
+  useEffect(() => {
+    notificationsRef.current = notifications;
+  }, [notifications]);
 
   const clearUndoTimer = useCallback(() => {
     if (undoTimerRef.current) {
@@ -127,9 +160,52 @@ export default function NotificationsPage() {
     }
   }, []);
 
+  const commitPendingDelete = useCallback(async () => {
+    clearUndoTimer();
+    const pending = pendingDeleteRef.current;
+    if (!pending) return;
+    pendingDeleteRef.current = null;
+    setDeletedUndo(null);
+
+    if (mock) return;
+
+    const res = await notificationService.deleteNotification(pending.item.id);
+    if (!res.success && res.error?.status !== 404) {
+      // Restore item on genuine server error
+      const current = notificationsRef.current;
+      if (!current.some((n) => n.id === pending.item.id)) {
+        const next = [...current];
+        const safeIndex = Math.max(0, Math.min(pending.index, next.length));
+        next.splice(safeIndex, 0, pending.item);
+        replaceNotifications(next);
+      }
+      setActionError(res.error?.message || "Could not delete notification. Please try again.");
+    }
+  }, [clearUndoTimer, mock, replaceNotifications]);
+
+  // Flush any pending 5s delayed delete if user leaves the page
   useEffect(() => {
-    return () => clearUndoTimer();
-  }, [clearUndoTimer]);
+    const handlePageHide = () => {
+      if (pendingDeleteRef.current && !mock) {
+        const id = pendingDeleteRef.current.item.id;
+        pendingDeleteRef.current = null;
+        clearUndoTimer();
+        void notificationService.deleteNotification(id);
+      }
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      if (pendingDeleteRef.current && !mock) {
+        const id = pendingDeleteRef.current.item.id;
+        pendingDeleteRef.current = null;
+        clearUndoTimer();
+        void notificationService.deleteNotification(id);
+      } else {
+        clearUndoTimer();
+      }
+    };
+  }, [clearUndoTimer, mock]);
 
   // Close inline delete-all confirmation on Escape
   useEffect(() => {
@@ -146,90 +222,137 @@ export default function NotificationsPage() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [confirmDeleteOpen]);
 
-  const loadNotifications = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    const res = await notificationService.getNotifications();
-    if (res.success && Array.isArray(res.data)) {
-      replaceNotifications(res.data);
-    } else {
-      setError(res.error?.message || "Could not load notifications.");
-    }
-    setLoading(false);
-  }, [replaceNotifications]);
-
-  useEffect(() => {
-    if (!isSignedIn) return;
-    let active = true;
-    notificationService.getNotifications().then((res) => {
-      if (!active) return;
-      if (res.success && Array.isArray(res.data)) {
-        replaceNotifications(res.data);
-      } else {
-        setError(res.error?.message || "Could not load notifications.");
-      }
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [isSignedIn, replaceNotifications]);
-
   const handleMarkAll = async () => {
-    if (unreadCount === 0) return;
-    await notificationService.markAllAsRead();
-    markAllAsRead();
+    if (unreadCount === 0 || busyAction) return;
+    setActionError("");
+    setBusyAction(true);
+    const res = await notificationService.markAllAsRead();
+    if (res.success) {
+      markAllAsRead();
+      setStatusMessage("All notifications marked as read.");
+    } else {
+      setActionError(res.error?.message || "Could not mark notifications as read.");
+    }
+    setBusyAction(false);
   };
 
   const handleOpenItem = async (item) => {
-    if (!item.read) {
-      await notificationService.markAsRead(item.id);
-      markAsRead(item.id);
+    if (item.read) return;
+    markAsRead(item.id);
+    if (!mock) {
+      const res = await notificationService.markAsRead(item.id);
+      if (!res.success) {
+        void refreshNotifications();
+      }
     }
   };
 
   const handleDeleteOne = async (item) => {
-    const res = await notificationService.deleteNotification(item.id);
-    if (res.success && res.data) {
-      replaceNotifications(res.data.list);
-      setConfirmDeleteOpen(false);
-      clearUndoTimer();
-      if (res.data.removed) {
-        setDeletedUndo({
-          item: res.data.removed,
-          index: res.data.index,
-        });
+    setActionError("");
+    setConfirmDeleteOpen(false);
+
+    // Commit any earlier pending delete before starting a new 5s undo window
+    if (pendingDeleteRef.current) {
+      await commitPendingDelete();
+    }
+
+    const index = notificationsRef.current.findIndex((n) => n.id === item.id);
+    if (index < 0) return;
+
+    if (mock) {
+      const res = await notificationService.deleteNotification(item.id);
+      if (res.success && res.data) {
+        replaceNotifications(res.data.list);
+        setDeletedUndo({ item: res.data.removed, index: res.data.index });
         undoTimerRef.current = setTimeout(() => {
           setDeletedUndo(null);
           undoTimerRef.current = null;
         }, UNDO_DURATION_MS);
       }
+      return;
     }
+
+    // Live mode: remove immediately, commit DELETE after 5s unless user clicks Undo
+    const next = notificationsRef.current.filter((n) => n.id !== item.id);
+    replaceNotifications(next);
+    pendingDeleteRef.current = { item, index };
+    setDeletedUndo({ item, index });
+    setStatusMessage("Notification deleted. Undo available for 5 seconds.");
+    undoTimerRef.current = setTimeout(() => {
+      void commitPendingDelete();
+    }, UNDO_DURATION_MS);
   };
 
   const handleUndoDelete = async () => {
     if (!deletedUndo) return;
     clearUndoTimer();
-    const { item, index } = deletedUndo;
-    setDeletedUndo(null);
-    const res = await notificationService.restoreNotification(item, index);
-    if (res.success && Array.isArray(res.data)) {
-      replaceNotifications(res.data);
+
+    if (mock) {
+      const { item, index } = deletedUndo;
+      setDeletedUndo(null);
+      const res = await notificationService.restoreNotification(item, index);
+      if (res.success && Array.isArray(res.data)) {
+        replaceNotifications(res.data);
+      }
+      return;
     }
+
+    // Live mode: simply cancel the pending DELETE and restore locally
+    const pending = pendingDeleteRef.current || deletedUndo;
+    pendingDeleteRef.current = null;
+    setDeletedUndo(null);
+    const current = notificationsRef.current;
+    if (!current.some((n) => n.id === pending.item.id)) {
+      const next = [...current];
+      const safeIndex = Math.max(0, Math.min(pending.index, next.length));
+      next.splice(safeIndex, 0, pending.item);
+      replaceNotifications(next);
+    }
+    setStatusMessage("Notification restored.");
   };
 
   const handleDismissUndo = () => {
-    clearUndoTimer();
-    setDeletedUndo(null);
+    if (mock) {
+      clearUndoTimer();
+      setDeletedUndo(null);
+      return;
+    }
+    void commitPendingDelete();
   };
 
   const handleConfirmDeleteAll = async () => {
+    if (busyAction) return;
+    setActionError("");
+    setBusyAction(true);
+
+    // Discard/commit any queued single delete so counts stay consistent
+    clearUndoTimer();
+    pendingDeleteRef.current = null;
+    setDeletedUndo(null);
+
     const res = await notificationService.deleteByTab(activeTab);
-    if (res.success && Array.isArray(res.data)) {
-      replaceNotifications(res.data);
+    if (res.success) {
+      if (mock && Array.isArray(res.data)) {
+        replaceNotifications(res.data);
+      } else {
+        const remaining =
+          activeTab === "orders"
+            ? notifications.filter((item) => item.category !== "orders")
+            : activeTab === "news"
+            ? notifications.filter((item) => item.category !== "news")
+            : [];
+        replaceNotifications(remaining);
+      }
       setConfirmDeleteOpen(false);
-      handleDismissUndo();
+      setStatusMessage(
+        activeTab === "all"
+          ? "All notifications deleted."
+          : `All ${TAB_LABELS[activeTab]} notifications deleted.`
+      );
+    } else {
+      setActionError(res.error?.message || "Could not delete notifications.");
     }
+    setBusyAction(false);
   };
 
   const handleTabChange = (nextTab) => {
@@ -273,9 +396,15 @@ export default function NotificationsPage() {
 
   const hasAnyNotifications = notifications.length > 0;
   const hasTabNotifications = filtered.length > 0;
+  const emptyCopy = EMPTY_STATE_COPY[activeTab] || EMPTY_STATE_COPY.all;
 
   return (
     <div className="mx-auto w-full max-w-[820px] px-4 md:px-6 py-6 md:py-10 space-y-5 bg-paper text-ink">
+      {/* Persistent polite status region outside loading container */}
+      <div className="sr-only" role="status" aria-live="polite">
+        {loading ? "" : statusMessage || (error ? "" : `${filtered.length} notifications shown`)}
+      </div>
+
       {/* Page Title & Action Row */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -284,7 +413,11 @@ export default function NotificationsPage() {
               Notifications
             </h1>
             <p className="text-xs sm:text-sm text-muted mt-0.5">
-              Signed in as {authUser?.name || "Customer"} (mock session)
+              {mock
+                ? `Signed in as ${authUser?.name || "Customer"} (mock session)`
+                : authUser?.name
+                ? `Order updates and store alerts for ${authUser.name}`
+                : "Order updates and store alerts"}
             </p>
           </div>
 
@@ -298,13 +431,34 @@ export default function NotificationsPage() {
           </button>
         </div>
 
+        {/* Inline mutation error banner */}
+        {actionError && (
+          <div
+            role="alert"
+            className="bg-brand-tint/50 border border-brand-line rounded-card px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm text-ink"
+          >
+            <span className="flex items-center gap-2">
+              <AlertCircle size={16} className="text-brand shrink-0" aria-hidden="true" />
+              {actionError}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActionError("")}
+              aria-label="Dismiss error"
+              className="p-1 rounded-full text-muted hover:text-ink"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {/* Always visible when notifications exist */}
         {!loading && !error && hasAnyNotifications && (
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={handleMarkAll}
-              disabled={unreadCount === 0}
+              disabled={unreadCount === 0 || busyAction}
               className="motion-btn inline-flex items-center gap-1.5 text-xs font-bold text-brand hover:text-brand-dark hover:underline rounded-btn px-2 py-1.5 disabled:text-muted disabled:no-underline disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <CheckCheck size={15} aria-hidden="true" />
@@ -316,7 +470,7 @@ export default function NotificationsPage() {
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}
-              disabled={!hasTabNotifications}
+              disabled={!hasTabNotifications || busyAction}
               className="motion-btn inline-flex items-center gap-1.5 text-xs font-bold text-ink hover:text-brand rounded-btn px-2 py-1.5 disabled:text-muted disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Trash2 size={14} aria-hidden="true" />
@@ -352,6 +506,7 @@ export default function NotificationsPage() {
                   ref={confirmCancelRef}
                   type="button"
                   onClick={() => setConfirmDeleteOpen(false)}
+                  disabled={busyAction}
                   className="motion-btn px-3.5 py-2 rounded-btn border border-line bg-surface hover:bg-tile text-xs font-bold text-ink"
                 >
                   Cancel
@@ -359,7 +514,8 @@ export default function NotificationsPage() {
                 <button
                   type="button"
                   onClick={handleConfirmDeleteAll}
-                  className="motion-btn px-3.5 py-2 rounded-btn bg-brand hover:bg-brand-dark text-white text-xs font-bold uppercase tracking-wider"
+                  disabled={busyAction}
+                  className="motion-btn px-3.5 py-2 rounded-btn bg-brand hover:bg-brand-dark text-white text-xs font-bold uppercase tracking-wider disabled:opacity-60"
                 >
                   Delete
                 </button>
@@ -377,18 +533,18 @@ export default function NotificationsPage() {
         layoutId="notif-tab"
       />
 
-      {/* Loading State */}
+      {/* Loading State (inert skeleton container with motion-safe pulse) */}
       {loading && (
         <div
           className="space-y-3"
-          role="status"
-          aria-live="polite"
-          aria-label="Loading notifications"
+          aria-busy="true"
+          inert={true}
         >
           {[1, 2, 3, 4].map((n) => (
             <div
               key={n}
-              className="bg-surface border border-line rounded-card p-4 flex items-start gap-3 animate-pulse"
+              aria-hidden="true"
+              className="bg-surface border border-line rounded-card p-4 flex items-start gap-3 motion-safe:animate-pulse"
             >
               <div className="w-10 h-10 rounded-full bg-tile shrink-0" />
               <div className="flex-1 space-y-2">
@@ -412,7 +568,7 @@ export default function NotificationsPage() {
           <p className="text-xs sm:text-sm text-muted max-w-sm mx-auto">{error}</p>
           <button
             type="button"
-            onClick={loadNotifications}
+            onClick={refreshNotifications}
             className="motion-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-btn bg-brand text-white text-xs font-bold uppercase tracking-wider hover:bg-brand-dark"
           >
             <RefreshCw size={14} aria-hidden="true" />
@@ -421,21 +577,21 @@ export default function NotificationsPage() {
         </div>
       )}
 
-      {/* Empty State */}
+      {/* Tab-specific Empty State */}
       {!loading && !error && grouped.length === 0 && (
         <div className="bg-surface border border-line rounded-card p-10 text-center space-y-3 shadow-soft">
           <div className="w-14 h-14 rounded-full bg-tile text-muted mx-auto flex items-center justify-center border border-line">
             <Bell size={24} strokeWidth={1.6} aria-hidden="true" />
           </div>
-          <h2 className="text-lg font-bold text-ink">No notifications yet</h2>
+          <h2 className="text-lg font-bold text-ink">{emptyCopy.title}</h2>
           <p className="text-xs sm:text-sm text-muted max-w-xs mx-auto">
-            Order updates and new uniform alerts will appear here.
+            {emptyCopy.body}
           </p>
           <Link
-            href="/shop"
+            href={emptyCopy.ctaHref}
             className="motion-btn inline-flex items-center justify-center mt-2 px-6 py-2.5 rounded-btn bg-brand text-white text-xs font-bold uppercase tracking-wider hover:bg-brand-dark shadow-soft"
           >
-            Browse uniforms
+            {emptyCopy.ctaLabel}
           </Link>
         </div>
       )}
@@ -479,7 +635,6 @@ export default function NotificationsPage() {
                             !item.read && "bg-brand-tint/25"
                           )}
                         >
-                          {/* Notification navigation link (sibling to delete button, never nested) */}
                           <Link
                             href={item.href}
                             onClick={() => handleOpenItem(item)}
@@ -528,7 +683,6 @@ export default function NotificationsPage() {
                             )}
                           </Link>
 
-                          {/* Separate 44×44px delete button */}
                           <button
                             type="button"
                             onClick={() => handleDeleteOne(item)}
@@ -548,7 +702,7 @@ export default function NotificationsPage() {
         </div>
       )}
 
-      {/* 5-second Undo Notification Banner */}
+      {/* 5-second Undo Notification Banner (live mode delays DELETE until timer ends) */}
       <AnimatePresence>
         {deletedUndo && (
           <motion.div
